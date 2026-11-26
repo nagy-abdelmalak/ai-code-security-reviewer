@@ -15,6 +15,7 @@ import app.api.routes.submissions as submissions_module
 from app.analyzers.port import AnalysisResult, AnalyzerFinding, AnalysisStatus
 from app.core.security import hash_password
 from app.db.session import get_session
+from app.api.deps import get_grounding_service
 from app.main import app
 from app.models import (
     AnalyzerType,
@@ -125,6 +126,23 @@ class MockLLMAnalyzer:
         )
 
 
+class MockEmbedder:
+    @property
+    def dim(self) -> int:
+        return 384
+
+    def embed_documents(self, text):
+        return [[0.0] * self.dim for _ in text]
+
+    def embed_query(self, text: str) -> list[float]:
+        return [0.0] * self.dim
+
+
+class MockGroundingService:
+    def cite_findings(self, findings, top_k=3):
+        return {str(finding.id): [] for finding in findings}
+
+
 # ─── Mock service factory ───────────────────────────────────────────────────────
 
 def _make_mock_service(session: Session) -> AnalysisService:
@@ -162,6 +180,8 @@ def client_fixture(session: Session):
     """
     # 1. Override DB session
     app.dependency_overrides[get_session] = lambda: session
+    app.dependency_overrides[get_grounding_service] = MockGroundingService
+    app.state.embedder = MockEmbedder()
 
     # 2. Monkey-patch get_analysis_service in the routes module
     #    Since it's now a plain function called directly (not via Depends),
