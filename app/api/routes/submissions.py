@@ -52,7 +52,10 @@ async def submit_code_for_analysis(
         ]
 
         all_findings = [f for _, findings in analyses_with_findings for f in findings]
-        citations_by_finding = grounding.cite_findings(all_findings) if settings.RAG_ENABLED else {}
+        citations_by_finding = grounding.cite_findings(
+            all_findings,
+            top_k=settings.RAG_TOP_K,
+        )
 
         return SubmissionResponse.from_orm(submission, analyses_with_findings, citations_by_finding)
     
