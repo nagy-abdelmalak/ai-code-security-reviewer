@@ -1,132 +1,225 @@
-# AI Code Security Reviewer
+# AICSR — AI Code Security Reviewer
 
-AI Code Security Reviewer is a web application that analyzes source code for security vulnerabilities by combining deterministic SAST with LLM-powered review.
+[![CI](https://github.com/nagy-abdelmalak/ai-code-security-reviewer/actions/workflows/ci.yml/badge.svg)](https://github.com/nagy-abdelmalak/ai-code-security-reviewer/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.12-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-336791)
 
-The project is designed as a comparison tool between automated analysis (Semgrep/Bandit) and AI review, with a web UI, REST API, and role-based workflows for developers, auditors, and admins.
+AICSR finds security vulnerabilities in Python code by running static analysis
+(Semgrep, Bandit) and large language models side by side — then links every
+finding to its official [MITRE CWE](https://cwe.mitre.org) entry using
+retrieval-augmented generation (RAG).
 
-## Key features
+It started as my thesis project at Sapienza University of Rome, comparing SAST
+tools with LLMs, and I keep extending it into a production-grade AI system.
 
-- Python code analysis with Semgrep and Bandit
-- LLM-based review support via LangChain
-- Web interface for submitting source code and viewing results
-- REST API with JWT authentication
-- RBAC roles: `developer`, `auditor`, `admin`
-- JSON export of submissions, analyses, and reviews
-- Automatic initial admin bootstrap on startup
+<!-- TODO: add a screenshot of the results page: docs/screenshots/results.png -->
 
-## Tech stack
+---
 
-- Python 3.12
-- FastAPI
-- SQLModel + PostgreSQL
-- Semgrep
-- Bandit
-- LangChain
-- Jinja2
-- Uvicorn
-- Docker / Docker Compose
+## Why
 
-## Prerequisites
+- **SAST tools** are fast and deterministic, but they miss whole classes of
+  issues and give no explanation of _why_ code is vulnerable.
+- **LLMs** catch more and explain well, but they are slower, their output varies
+  between runs, and their explanations come from memory, with no source.
 
-- Python 3.12
-- PostgreSQL (or Docker Compose)
-- `uv` package manager (`pip install uv` if not already installed)
-- `.env` file with environment settings and LLM API keys
+AICSR runs both, measures each one, and grounds the results in an authoritative
+source.
 
-## Local setup
+## Features
 
-1. Clone the repository:
+- **Concurrent analysis** — Semgrep, Bandit and any selected LLMs run in parallel
+  on the same submission.
+- **Multi-provider LLMs** — Groq, OpenRouter and Google via LangChain, with
+  versioned prompts and robust parsing of model output.
+- **CWE citations (RAG)** — each finding's message is searched against a CWE
+  knowledge base in PostgreSQL/pgvector; matches above a calibrated score are
+  attached as citations.
+- **Auditor workflow** — role-based access (developer / auditor / admin);
+  auditors classify findings as confirmed or false positive.
+- **Measured, not assumed** — a SAST-vs-LLM benchmark and a retrieval evaluation
+  on a frozen test set (results below).
+- **Web UI + REST API**, JWT authentication, JSON export, audit logging.
 
-   ```bash
-   git clone https://github.com/<your-username>/ai-code-security-reviewer.git
-   cd ai-code-security-reviewer
-   ```
+## How it works
 
-2. Copy the example env file and configure variables:
+```mermaid
+flowchart LR
+    D[Developer] -->|submits code| API[FastAPI]
+    API --> O[Analysis orchestrator]
+    O --> S1[Semgrep]
+    O --> S2[Bandit]
+    O --> L[LLMs via LangChain]
+    S1 & S2 & L --> F[(Findings · PostgreSQL)]
+    F --> G[Grounding service]
+    G -->|finding message| K[(CWE knowledge base · pgvector)]
+    K -->|citations| G
+    G --> R[Findings + CWE citations]
+    A[Auditor] -->|confirm / false positive| F
+```
 
-   ```bash
-   cp .env.example .env
-   ```
+Key design decisions (full write-ups in [`docs/adr`](docs/adr)):
 
-3. Install dependencies and sync the environment:
+- **Ports & Adapters** — every analyzer implements the same interface, so adding
+  a model or tool doesn't touch the rest of the app
+  ([ADR-002](docs/adr/002-architectural-style.md),
+  [ADR-003](docs/adr/003-analyzer-port-design.md)).
+- **Grounding after analysis, not before** — a finding's message is a far better
+  search query than raw code, and it works for SAST findings as well as LLM ones.
+  RAG attaches the right reference; it does **not** verify a finding — that stays
+  with the auditor.
+- **pgvector in the existing PostgreSQL** — no separate vector database to run.
+- **Sandboxed analysis** of untrusted code
+  ([ADR-007](docs/adr/007-sandboxing.md)); auth & RBAC in
+  [ADR-006](docs/adr/006-auth-rbac-passwords.md).
 
-   ```bash
-   uv sync --no-dev
-   ```
+## Results
 
-4. Start the app in development mode:
+### SAST vs LLM benchmark
 
-   ```bash
-   uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-   ```
+11 deliberately vulnerable samples (SQL injection, command injection, SSRF,
+insecure deserialization, …) plus 1 clean file. Run on 2026-10-22.
 
-5. Open the browser:
+| Analyzer                                | Vulnerable samples flagged | Findings on clean code | Avg. time |
+| --------------------------------------- | -------------------------- | ---------------------- | --------- |
+| Semgrep (`auto` rules)                  | 7 / 11                     | 0                      | 3.3 s     |
+| Bandit (severity ≥ medium)              | 5 / 11                     | 0                      | 0.1 s     |
+| Qwen3.8-27B (Groq)                      | 11 / 11                    | 0                      | 0.6 s     |
+| gpt-oss-120b (Groq)                     | 11 / 11                    | 2                      | 1.4 s     |
+| north-mini-code (OpenRouter, free tier) | 11 / 11                    | 0                      | 26.4 s    |
 
-   - UI: `http://localhost:8000/web/`
-   - API docs: `http://localhost:8000/docs`
+Both SAST tools missed hardcoded secrets, path traversal, weak randomness and
+SSRF with this configuration (Bandit's hardcoded-password checks are
+low-severity, so the medium filter excludes them).
 
-## Docker Compose
+**Read with care:** 12 samples is a small benchmark; "flagged" means the tool
+raised a finding on the sample, not that it named the exact vulnerability; LLM
+results vary between runs. Reproduce with `scripts/benchmark_analyzers.py`.
 
-Use `docker-compose.yml` to start the app with PostgreSQL:
+### Retrieval (RAG) evaluation
+
+89 frozen queries built from real analyzer findings, against a knowledge base of
+12 CWEs, with the citation cut-off at 0.35.
+
+|                                              | Result              |
+| -------------------------------------------- | ------------------- |
+| Right CWE ranked first                       | **81 / 82 (98.8%)** |
+| Wrong CWE ranked first                       | 0 / 82              |
+| No citation                                  | 1 / 82              |
+| Out-of-scope findings correctly left uncited | 4 / 7               |
+
+The cut-off was chosen from the data: 0.35 was the highest value that lost no
+correct answers. The knowledge base is small, so treat the headline number as an
+easy benchmark. Reproduce with `scripts/benchmark_retrieval.py`.
+
+## Quick start (Docker)
 
 ```bash
+git clone https://github.com/nagy-abdelmalak/ai-code-security-reviewer.git
+cd ai-code-security-reviewer
+cp .env.example .env      # set JWT_SECRET_KEY; add an LLM API key to enable LLM analysis
 docker compose up --build
 ```
 
-The application will be available at `http://localhost:8000`.
+Load the CWE knowledge base (once, and again whenever `data/knowledge` changes —
+it's safe to re-run):
+
+```bash
+docker compose run --rm app python -m scripts.ingest_knowledge
+```
+
+Then open:
+
+- **Web UI:** http://localhost:8000/web/ — register a developer account and submit code
+- **API docs:** http://localhost:8000/docs
+
+The first build takes a few minutes: the local embedding model pulls in PyTorch.
+
+## Local development
+
+```bash
+docker compose up -d db          # PostgreSQL + pgvector
+uv sync
+# in .env: DATABASE_URL=postgresql://postgres:postgres@localhost:5432/aicsr
+uv run uvicorn app.main:app --reload
+```
+
+```bash
+uv run pytest                    # tests
+uv run ruff check app tests      # lint
+```
 
 ## Configuration
 
-Copy `.env.example` to `.env` and set at minimum:
+| Variable                                                  | Purpose                                                                               |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                            | PostgreSQL connection string                                                          |
+| `JWT_SECRET_KEY`                                          | Signing key for access tokens — use a long random value                               |
+| `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD`           | Admin created on first start                                                          |
+| `ENABLED_SAST_ANALYZERS`                                  | e.g. `semgrep,bandit`                                                                 |
+| `SEMGREP_RULESET`, `BANDIT_SEVERITY`, `BANDIT_CONFIDENCE` | SAST tuning                                                                           |
+| `LLM_PROMPT_VERSION`                                      | Prompt file in `app/analyzers/prompts/` (e.g. `v1`)                                   |
+| `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GOOGLE_API_KEY`    | LLM providers (all optional)                                                          |
+| `RAG_ENABLED`                                             | Turn CWE citations on/off                                                             |
+| `RAG_MIN_SCORE`                                           | Citation cut-off (default `0.35`, calibrated for the default model)                   |
+| `EMBEDDING_MODEL`                                         | Embedding model — changing it requires re-ingesting and recalibrating `RAG_MIN_SCORE` |
 
-- `DATABASE_URL`
-- `JWT_SECRET_KEY`
-- `INITIAL_ADMIN_EMAIL`
-- `INITIAL_ADMIN_PASSWORD`
-- LLM keys: `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GOOGLE_API_KEY`
+## Scripts
 
-Other useful variables:
+| Script                           | What it does                                                   |
+| -------------------------------- | -------------------------------------------------------------- |
+| `scripts/ingest_knowledge.py`    | Chunks, embeds and stores `data/knowledge/*.json` (idempotent) |
+| `scripts/benchmark_analyzers.py` | SAST vs LLM benchmark → `reports/benchmark_<timestamp>.json`   |
+| `scripts/benchmark_retrieval.py` | RAG evaluation on `data/eval/retrieval_queries.json`           |
+| `scripts/debug_analyzers.py`     | Inspect raw analyzer output                                    |
 
-- `ENVIRONMENT`
-- `ENABLED_SAST_ANALYZERS` (for example `semgrep,bandit`)
-- `SEMGREP_RULESET`
-- `BANDIT_SEVERITY`
-- `BANDIT_CONFIDENCE`
+## API
 
-## Roles and permissions
+| Endpoint                                                    | Description                          |
+| ----------------------------------------------------------- | ------------------------------------ |
+| `POST /auth/register`, `POST /auth/login`, `GET /auth/me`   | Authentication                       |
+| `POST /submissions/`                                        | Submit code for analysis (developer) |
+| `GET /submissions/`, `GET /submissions/{id}`                | History and details                  |
+| `POST /findings/{id}/reviews`, `GET /findings/{id}/reviews` | Auditor reviews                      |
+| `GET /export/{submission_id}/json`                          | JSON export                          |
 
-- `developer`: submit code and view own submissions
-- `auditor`: review findings and add review comments
-- `admin`: administrative management and initial bootstrap
+## Project structure
 
-## Main API endpoints
-
-- `POST /auth/register` - user registration
-- `POST /auth/login` - login and obtain JWT tokens
-- `GET /auth/me` - fetch current user info
-- `POST /submissions/` - submit code for analysis
-- `GET /submissions/` - list user submissions
-- `GET /submissions/{submission_id}` - get submission details with analyses
-- `POST /findings/{finding_id}/reviews` - create a review (auditor only)
-- `GET /findings/{finding_id}/reviews` - list reviews for a finding
-- `GET /export/{submission_id}/json` - export submission and analysis to JSON
-
-## Testing
-
-Run the test suite with:
-
-```bash
-uv run python -m pytest tests
+```
+app/
+├── analyzers/   Semgrep, Bandit, LLM adapters + versioned prompts
+├── rag/         chunker, embedder, pgvector store
+├── services/    analysis orchestration, grounding, reviews, auth
+├── api/         routes and dependencies
+└── models/      SQLModel tables
+data/
+├── knowledge/   CWE knowledge base (ingested)
+└── eval/        frozen retrieval test set (never ingested)
+docs/            ADRs, vision, NFRs, user stories, domain model
+scripts/         ingestion, benchmarks, debugging
+tests/
 ```
 
-## Useful scripts
+## Limitations
 
-- `scripts/benchmark_analyzers.py` - benchmark and compare analyzers
-- `scripts/debug_analyzers.py` - debug analyzer output
-- `scripts/test_scanners.py` - local Semgrep/Bandit scanner tests
+- Python code only.
+- The CWE knowledge base covers 12 weaknesses; findings outside it get no
+  citation or, sometimes, a near miss.
+- The benchmark is small and measures detection per sample, not per vulnerability.
+- RAG grounds explanations; it does not decide whether a finding is real.
 
-## Notes
+## Roadmap
 
-- The app mounts the code at startup and bootstraps an initial admin if none exists.
-- For production use, set strong secret keys and use `ENVIRONMENT=production`.
-- Use `http://localhost:8000/docs` to explore the automatically generated OpenAPI documentation.
+- [x] SAST + LLM analysis and benchmark (thesis)
+- [x] CWE citations with RAG, plus retrieval evaluation
+- [ ] Deployment on Azure (Container Apps, Azure PostgreSQL, Azure OpenAI)
+- [ ] On-demand grounded explanations ("Explain with sources")
+- [ ] Triage agent that prioritises findings
+- [ ] Observability and LLM-as-judge evaluation
+- [ ] Prompt-injection hardening (OWASP Top 10 for LLM applications)
+
+## Author
+
+**Nagy Abdelmalak** — [LinkedIn](https://www.linkedin.com/in/nagy-abdelmalak/) ·
+[GitHub](https://github.com/nagy-abdelmalak)

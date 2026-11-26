@@ -40,7 +40,7 @@ class GroundingService:
         for f in findings:
             try:
                 citations[str(f.id)] = self.ground_finding(f, top_k)
-            except:
+            except Exception:
                 logger.exception("grounding_failed", finding_id = str(f.id))
                 citations[str(f.id)] = []
 

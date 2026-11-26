@@ -16,8 +16,6 @@ from app.api.deps import (
 from app.services.analysis_service import AnalysisService
 from app.services.grounding_service import GroundingService
 from app.models import Role, User, Submission, Analysis, Finding
-from app.rag import Citation
-
 
 router = APIRouter(prefix="/submissions", tags=["submissions"])
 logger = get_logger(__name__)
