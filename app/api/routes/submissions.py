@@ -53,19 +53,8 @@ async def submit_code_for_analysis(
             for a in analyses
         ]
 
-        citations_by_finding: dict[str, list[Citation]] = {}
-        if settings.RAG_ENABLED:
-            for _,findings in analyses_with_findings:
-                for f in findings:
-                    try:
-                        citations_by_finding[str(f.id)] = grounding.ground_finding(f)
-                    except Exception as e:
-                        logger.warning(
-                            "grounding_failed", 
-                            finding_id=str(f.id), 
-                            error=str(e)
-                        )
-                        citations_by_finding[str(f.id)] = []
+        all_findings = [f for _, findings in analyses_with_findings for f in findings]
+        citations_by_finding = grounding.cite_findings(all_findings) if settings.RAG_ENABLED else {}
 
         return SubmissionResponse.from_orm(submission, analyses_with_findings, citations_by_finding)
     

@@ -1,13 +1,18 @@
+from collections.abc import Iterable
+
 from app.rag import KnowledgeRetriever, Citation
 from app.models import Finding, Severity
 from app.core.config import settings
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
 
 class GroundingService:
     def __init__(self, retriever: KnowledgeRetriever):
         self.retriever = retriever
 
     def ground_finding(self, finding: Finding, top_k: int = 3) -> list[Citation]:
-        return self.ground_message(self, finding.message, top_k)
+        return self.ground_message(finding.message, top_k)
 
     def ground_message(self, query: str, top_k: int) -> list[Citation]:
         results = self.retriever.retrieve(query=query, top_k=top_k * 4)
@@ -29,6 +34,17 @@ class GroundingService:
             )
 
         return citations[:top_k]    # at most top_k DISTINCT sources
+
+    def cite_findings(self, findings: Iterable[Finding], top_k: int) -> dict[str, list[Citation]]:
+        citations: dict[str, list[Citation]] = {}
+        for f in findings:
+            try:
+                citations[str(f.id)] = self.ground_finding(f, top_k)
+            except:
+                logger.exception("grounding_failed", finding_id = str(f.id))
+                citations[str(f.id)] = []
+
+        return citations
 
 if __name__ == "__main__":
     from app.db.session import engine
