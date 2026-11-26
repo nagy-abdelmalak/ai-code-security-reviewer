@@ -9,7 +9,8 @@ from app.core.templates import templates
 from app.core.security import decode_token
 from app.core.config import settings, LLM_AVAILABLE_MODELS
 from app.models import User, Submission, Analysis, Finding, AnalyzerType
-from app.api.deps import get_analysis_service
+from app.api.deps import get_analysis_service, get_grounding_service
+from app.services.grounding_service import GroundingService
 from app.db.session import get_session
 from app.services.auth_service import AuthService, EmailAlreadyRegistered
 
@@ -206,6 +207,7 @@ async def results_page(
     request: Request,
     submission_id: UUID,
     session: Session = Depends(get_session),
+    grounding: GroundingService = Depends(get_grounding_service)
 ):
     user = _get_current_user_from_cookie(request, session)
     if not user:
@@ -229,6 +231,7 @@ async def results_page(
         findings = session.exec(
             select(Finding).where(Finding.analysis_id == a.id)
         ).all()
+        cites = grounding.cite_findings(findings)
 
         # Build a readable label for LLM analyses
         # ruleset_version stores "provider:model" for LLM analyzers
