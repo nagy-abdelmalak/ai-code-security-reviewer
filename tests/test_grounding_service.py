@@ -4,6 +4,7 @@ from uuid import uuid4
 from app.models import Finding, Severity
 from app.rag.port import Chunk, RetrievedChunk
 from app.services.grounding_service import GroundingService
+from app.core.config import settings
 
 class FakeRetriever:
     def __init__(self, results: list[RetrievedChunk]):
@@ -68,3 +69,12 @@ def test_citations_metadata():
 def test_no_results_returns_empty_list():
     svc = GroundingService(FakeRetriever([]))
     assert svc.ground_finding(_finding("nothing matches"), top_k=3) == []
+
+
+def test_cite_findings_returns_empty_when_rag_disabled(monkeypatch):
+    monkeypatch.setattr(settings, "RAG_ENABLED", False)
+    svc = GroundingService(FakeRetriever([]))
+
+    citations = svc.cite_findings([_finding("sql injection")], top_k=3)
+
+    assert citations == {}
