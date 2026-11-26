@@ -260,6 +260,7 @@ async def results_page(
                     "message": f.message,
                     "explanation": f.explanation,
                     "status": f.status.value,
+                    "citations": cites.get(str(f.id), [])
                 }
                 for f in findings
             ],
