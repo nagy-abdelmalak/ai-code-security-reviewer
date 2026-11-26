@@ -36,6 +36,9 @@ class GroundingService:
         return citations[:top_k]    # at most top_k DISTINCT sources
 
     def cite_findings(self, findings: Iterable[Finding], top_k: int) -> dict[str, list[Citation]]:
+        if not settings.RAG_ENABLED:
+            return {}
+
         citations: dict[str, list[Citation]] = {}
         for f in findings:
             try:
