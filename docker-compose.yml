@@ -14,7 +14,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-    
+
   app:
     build: .
     env_file:
@@ -22,10 +22,12 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      db: 
+      db:
         condition: service_healthy
     volumes:
       - ./app:/app/app
+      - ./scripts:/app/scripts
+      - ./data:/app/data
 
 volumes:
   postgres_data:
