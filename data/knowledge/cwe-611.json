@@ -1,0 +1,24 @@
+{
+  "id": "CWE-611",
+  "title": "Improper Restriction of XML External Entity Reference",
+  "url": "https://cwe.mitre.org/data/definitions/611.html",
+  "owasp_2025": "A02:2025 - Security Misconfiguration",
+  "sections": [
+    {
+      "heading": "Description",
+      "text": "The product processes an XML document that can contain XML entities with references to resources external to the document, but it does not properly control the resolution of those external references."
+    },
+    {
+      "heading": "Extended Description",
+      "text": "When an XML parser is configured to resolve external entities and processes attacker-controlled XML, the attacker can define entities that reference local files, internal network resources, or URLs. This can disclose sensitive files, perform server-side request forgery against internal systems, or cause denial of service through entity-expansion attacks. Many XML parsers resolve external entities by default, so the weakness is often present unless explicitly disabled."
+    },
+    {
+      "heading": "Common Consequences",
+      "text": "Confidentiality: disclosure of local files and internal resources. Availability: denial of service via entity expansion. Access Control: server-side requests to internal systems (SSRF)."
+    },
+    {
+      "heading": "Potential Mitigations",
+      "text": "Disable external entity and DTD processing in the XML parser (for example use the defusedxml library in Python, or configure the parser to forbid DTDs and external entities). Prefer simpler data formats such as JSON where XML is not required. Keep XML libraries patched."
+    }
+  ]
+}

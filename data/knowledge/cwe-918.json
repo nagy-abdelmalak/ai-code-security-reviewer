@@ -1,0 +1,24 @@
+{
+  "id": "CWE-918",
+  "title": "Server-Side Request Forgery (SSRF)",
+  "url": "https://cwe.mitre.org/data/definitions/918.html",
+  "owasp_2025": "A01:2025 - Broken Access Control (SSRF rolled into A01 in 2025)",
+  "sections": [
+    {
+      "heading": "Description",
+      "text": "The web server receives a URL or similar request from an upstream component and retrieves the contents of this URL, but it does not sufficiently ensure that the request is being sent to the expected destination."
+    },
+    {
+      "heading": "Extended Description",
+      "text": "In a server-side request forgery attack, the attacker supplies or influences a URL that the server then fetches. Because the request originates from the server, it can reach internal services, cloud metadata endpoints, or other resources that are not directly accessible to the attacker, bypassing network controls such as firewalls. SSRF is frequently used to read cloud credentials or to pivot into internal networks."
+    },
+    {
+      "heading": "Common Consequences",
+      "text": "Confidentiality: disclosure of internal resources and cloud metadata or credentials. Integrity and Availability: interaction with internal services and possible denial of service. Access Control: bypass of network-level restrictions."
+    },
+    {
+      "heading": "Potential Mitigations",
+      "text": "Validate and allowlist the destinations the server may contact (scheme, host, and port). Resolve and check IP addresses to block private and link-local ranges and cloud metadata endpoints. Do not follow arbitrary redirects. Enforce network-layer egress controls and least privilege."
+    }
+  ]
+}

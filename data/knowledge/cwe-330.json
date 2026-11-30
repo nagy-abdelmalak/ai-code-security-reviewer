@@ -1,0 +1,24 @@
+{
+  "id": "CWE-330",
+  "title": "Use of Insufficiently Random Values",
+  "url": "https://cwe.mitre.org/data/definitions/330.html",
+  "owasp_2025": "A04:2025 - Cryptographic Failures",
+  "sections": [
+    {
+      "heading": "Description",
+      "text": "The product uses insufficiently random numbers or values in a security context that depends on unpredictable numbers."
+    },
+    {
+      "heading": "Extended Description",
+      "text": "When security-sensitive values such as session identifiers, password-reset tokens, or cryptographic keys are generated with a predictable or non-cryptographic random number generator (for example Python's random module, which is deterministic and seedable), an attacker may be able to predict or reproduce them and defeat the protection they were meant to provide."
+    },
+    {
+      "heading": "Common Consequences",
+      "text": "Access Control: predictable tokens can be guessed, allowing session hijacking or account takeover. Confidentiality and Integrity: weak keys or nonces can compromise cryptographic protections."
+    },
+    {
+      "heading": "Potential Mitigations",
+      "text": "Use a cryptographically secure random source for all security-sensitive values (for example Python's secrets module or os.urandom). Ensure sufficient entropy and length. Do not use general-purpose pseudo-random generators such as random for security purposes."
+    }
+  ]
+}

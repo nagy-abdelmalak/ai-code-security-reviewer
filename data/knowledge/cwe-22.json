@@ -1,0 +1,24 @@
+{
+  "id": "CWE-22",
+  "title": "Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')",
+  "url": "https://cwe.mitre.org/data/definitions/22.html",
+  "owasp_2025": "A01:2025 - Broken Access Control",
+  "sections": [
+    {
+      "heading": "Description",
+      "text": "The product uses external input to construct a pathname that is intended to identify a file or directory that is located underneath a restricted parent directory, but the product does not properly neutralize special elements within the pathname that can cause the pathname to resolve to a location that is outside of the restricted directory."
+    },
+    {
+      "heading": "Extended Description",
+      "text": "By using sequences such as '../' (dot-dot-slash), absolute paths, or path-equivalence tricks, an attacker can escape the intended directory and access or overwrite files elsewhere on the file system, such as configuration files, credentials, or application source code. This weakness is also known as directory traversal."
+    },
+    {
+      "heading": "Common Consequences",
+      "text": "Confidentiality: reading of arbitrary files. Integrity: writing or overwriting of arbitrary files. Availability: deletion or corruption of critical files."
+    },
+    {
+      "heading": "Potential Mitigations",
+      "text": "Canonicalize the path (for example with os.path.realpath) and verify it remains within the intended base directory before use. Use allowlists of permitted files or opaque identifiers rather than raw user-supplied paths. Reject inputs containing traversal sequences. Run with least privilege on the file system."
+    }
+  ]
+}

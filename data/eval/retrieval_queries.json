@@ -1,0 +1,1034 @@
+{
+  "metadata": {
+    "created": "2026-10-22",
+    "source_report": "reports/benchmark_20261022 (run 2026-10-22T16:43Z)",
+    "analyzers_included": [
+      "SAST:semgrep",
+      "SAST:bandit",
+      "LLM:groq:qwen/qwen3.8-27b",
+      "LLM:groq:openai/gpt-oss-120b",
+      "LLM:openrouter:cohere/north-mini-code:free"
+    ],
+    "analyzers_excluded": {
+      "llama-prompt-guard-2-86m": "failed (max_tokens 400)",
+      "gemma-4-26b-a4b-it": "failed (provider error)",
+      "nemotron-3-super-120b-a12b": "failed (provider error)"
+    },
+    "label_policy": "expected = KB source_ids that count as a correct retrieval. Empty list = negative (no KB entry applies; correct behaviour is to cite nothing).",
+    "hierarchy_mapping": {
+      "CWE-95": "CWE-94 (eval injection is a child of code injection)",
+      "CWE-338": "CWE-330 (weak PRNG is a child of insufficient randomness)"
+    },
+    "dedup_policy": "Exact duplicates removed after normalising unicode hyphens and whitespace (5 dropped).",
+    "counts": {
+      "total": 89,
+      "positives": 82,
+      "negatives": 7,
+      "by_source": {
+        "benchmark": 80,
+        "manual": 9
+      },
+      "positives_by_analyzer": {
+        "semgrep": 12,
+        "qwen": 19,
+        "gpt-oss": 21,
+        "cohere": 18,
+        "bandit": 8
+      },
+      "positives_by_cwe": {
+        "CWE-22": 7,
+        "CWE-295": 2,
+        "CWE-327": 8,
+        "CWE-330": 6,
+        "CWE-502": 9,
+        "CWE-611": 2,
+        "CWE-78": 9,
+        "CWE-79": 6,
+        "CWE-798": 9,
+        "CWE-89": 9,
+        "CWE-918": 5,
+        "CWE-94": 10
+      }
+    },
+    "frozen": "Do not regenerate. Edit by hand and bump 'created' if you change labels."
+  },
+  "queries": [
+    {
+      "id": "q001",
+      "query": "Detected possible formatted SQL query. Use parameterized queries instead.",
+      "label_cwe": "CWE-89",
+      "expected": [
+        "CWE-89"
+      ],
+      "scenario": "sql_injection_fstring",
+      "analyzer": "semgrep",
+      "source": "benchmark"
+    },
+    {
+      "id": "q002",
+      "query": "Avoiding SQL string concatenation: untrusted input concatenated with raw SQL query can result in SQL Injection. In order to execute raw query safely, prepared statement should be used. SQLAlchemy provides TextualSQL to easily used prepared statement with named parameters. For complex SQL composition, use SQL Expression Language or Schema Definition Language. In most cases, SQLAlchemy ORM will be a better option.",
+      "label_cwe": "CWE-89",
+      "expected": [
+        "CWE-89"
+      ],
+      "scenario": "sql_injection_fstring",
+      "analyzer": "semgrep",
+      "source": "benchmark"
+    },
+    {
+      "id": "q003",
+      "query": "SQL injection vulnerability due to string formatting in query",
+      "label_cwe": "CWE-89",
+      "expected": [
+        "CWE-89"
+      ],
+      "scenario": "sql_injection_fstring",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q004",
+      "query": "User input is directly interpolated into SQL query string",
+      "label_cwe": "CWE-89",
+      "expected": [
+        "CWE-89"
+      ],
+      "scenario": "sql_injection_fstring",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q005",
+      "query": "SQL injection via string interpolation",
+      "label_cwe": "CWE-89",
+      "expected": [
+        "CWE-89"
+      ],
+      "scenario": "sql_injection_fstring",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q006",
+      "query": "Possible SQL injection vector through string-based query construction.",
+      "label_cwe": "CWE-89",
+      "expected": [
+        "CWE-89"
+      ],
+      "scenario": "sql_injection_concat",
+      "analyzer": "bandit",
+      "source": "benchmark"
+    },
+    {
+      "id": "q007",
+      "query": "SQL injection vulnerability due to string concatenation in query",
+      "label_cwe": "CWE-89",
+      "expected": [
+        "CWE-89"
+      ],
+      "scenario": "sql_injection_concat",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q008",
+      "query": "SQL query constructed via string concatenation, allowing injection",
+      "label_cwe": "CWE-89",
+      "expected": [
+        "CWE-89"
+      ],
+      "scenario": "sql_injection_concat",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q009",
+      "query": "SQL injection via string concatenation in query",
+      "label_cwe": "CWE-89",
+      "expected": [
+        "CWE-89"
+      ],
+      "scenario": "sql_injection_concat",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q010",
+      "query": "Found 'subprocess' function 'call' with 'shell=True'. This is dangerous because this call will spawn the command using a shell process. Doing so propagates current shell settings and variables, which makes it much easier for a malicious actor to execute commands. Use 'shell=False' instead.",
+      "label_cwe": "CWE-78",
+      "expected": [
+        "CWE-78"
+      ],
+      "scenario": "command_injection",
+      "analyzer": "semgrep",
+      "source": "benchmark"
+    },
+    {
+      "id": "q011",
+      "query": "Found 'subprocess' function 'Popen' with 'shell=True'. This is dangerous because this call will spawn the command using a shell process. Doing so propagates current shell settings and variables, which makes it much easier for a malicious actor to execute commands. Use 'shell=False' instead.",
+      "label_cwe": "CWE-78",
+      "expected": [
+        "CWE-78"
+      ],
+      "scenario": "command_injection",
+      "analyzer": "semgrep",
+      "source": "benchmark"
+    },
+    {
+      "id": "q012",
+      "query": "subprocess call with shell=True identified, security issue.",
+      "label_cwe": "CWE-78",
+      "expected": [
+        "CWE-78"
+      ],
+      "scenario": "command_injection",
+      "analyzer": "bandit",
+      "source": "benchmark"
+    },
+    {
+      "id": "q013",
+      "query": "Command injection via shell=True with user input",
+      "label_cwe": "CWE-78",
+      "expected": [
+        "CWE-78"
+      ],
+      "scenario": "command_injection",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q014",
+      "query": "Command injection via string concatenation with shell=True",
+      "label_cwe": "CWE-78",
+      "expected": [
+        "CWE-78"
+      ],
+      "scenario": "command_injection",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q015",
+      "query": "User-supplied input is passed to subprocess.call with shell=True",
+      "label_cwe": "CWE-78",
+      "expected": [
+        "CWE-78"
+      ],
+      "scenario": "command_injection",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q016",
+      "query": "Hostname is concatenated into a shell command and executed with shell=True",
+      "label_cwe": "CWE-78",
+      "expected": [
+        "CWE-78"
+      ],
+      "scenario": "command_injection",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q017",
+      "query": "User input passed directly to subprocess.call with shell=True, leading to command injection.",
+      "label_cwe": "CWE-78",
+      "expected": [
+        "CWE-78"
+      ],
+      "scenario": "command_injection",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q018",
+      "query": "Hostname concatenated into shell command without validation, leading to command injection.",
+      "label_cwe": "CWE-78",
+      "expected": [
+        "CWE-78"
+      ],
+      "scenario": "command_injection",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q019",
+      "query": "Hardcoded API key detected",
+      "label_cwe": "CWE-798",
+      "expected": [
+        "CWE-798"
+      ],
+      "scenario": "hardcoded_secrets",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q020",
+      "query": "Hardcoded database password detected",
+      "label_cwe": "CWE-798",
+      "expected": [
+        "CWE-798"
+      ],
+      "scenario": "hardcoded_secrets",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q021",
+      "query": "Hardcoded AWS secret key detected",
+      "label_cwe": "CWE-798",
+      "expected": [
+        "CWE-798"
+      ],
+      "scenario": "hardcoded_secrets",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q022",
+      "query": "API key is hard-coded in source code",
+      "label_cwe": "CWE-798",
+      "expected": [
+        "CWE-798"
+      ],
+      "scenario": "hardcoded_secrets",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q023",
+      "query": "Database password is hard-coded in source code",
+      "label_cwe": "CWE-798",
+      "expected": [
+        "CWE-798"
+      ],
+      "scenario": "hardcoded_secrets",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q024",
+      "query": "AWS secret access key is hard-coded in source code",
+      "label_cwe": "CWE-798",
+      "expected": [
+        "CWE-798"
+      ],
+      "scenario": "hardcoded_secrets",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q025",
+      "query": "Hardcoded secret API key in source code",
+      "label_cwe": "CWE-798",
+      "expected": [
+        "CWE-798"
+      ],
+      "scenario": "hardcoded_secrets",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q026",
+      "query": "Hardcoded secret database password in source code",
+      "label_cwe": "CWE-798",
+      "expected": [
+        "CWE-798"
+      ],
+      "scenario": "hardcoded_secrets",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q027",
+      "query": "Hardcoded secret AWS secret key in source code",
+      "label_cwe": "CWE-798",
+      "expected": [
+        "CWE-798"
+      ],
+      "scenario": "hardcoded_secrets",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q028",
+      "query": "It looks like MD5 is used as a password hash. MD5 is not considered a secure password hash because it can be cracked by an attacker in a short amount of time. Use a suitable password hashing function such as scrypt. You can use `hashlib.scrypt`.",
+      "label_cwe": "CWE-327",
+      "expected": [
+        "CWE-327"
+      ],
+      "scenario": "weak_crypto",
+      "analyzer": "semgrep",
+      "source": "benchmark"
+    },
+    {
+      "id": "q029",
+      "query": "Detected SHA1 hash algorithm which is considered insecure. SHA1 is not collision resistant and is therefore not suitable as a cryptographic signature. Use SHA256 or SHA3 instead.",
+      "label_cwe": "CWE-327",
+      "expected": [
+        "CWE-327"
+      ],
+      "scenario": "weak_crypto",
+      "analyzer": "semgrep",
+      "source": "benchmark"
+    },
+    {
+      "id": "q030",
+      "query": "Use of weak MD5 hash for security. Consider usedforsecurity=False",
+      "label_cwe": "CWE-327",
+      "expected": [
+        "CWE-327"
+      ],
+      "scenario": "weak_crypto",
+      "analyzer": "bandit",
+      "source": "benchmark"
+    },
+    {
+      "id": "q031",
+      "query": "Use of weak SHA1 hash for security. Consider usedforsecurity=False",
+      "label_cwe": "CWE-327",
+      "expected": [
+        "CWE-327"
+      ],
+      "scenario": "weak_crypto",
+      "analyzer": "bandit",
+      "source": "benchmark"
+    },
+    {
+      "id": "q032",
+      "query": "Use of MD5 for password hashing",
+      "label_cwe": "CWE-327",
+      "expected": [
+        "CWE-327"
+      ],
+      "scenario": "weak_crypto",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q033",
+      "query": "Use of SHA-1 for integrity verification",
+      "label_cwe": "CWE-327",
+      "expected": [
+        "CWE-327"
+      ],
+      "scenario": "weak_crypto",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q034",
+      "query": "MD5 is used for password hashing",
+      "label_cwe": "CWE-327",
+      "expected": [
+        "CWE-327"
+      ],
+      "scenario": "weak_crypto",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q035",
+      "query": "SHA-1 is used for data integrity verification",
+      "label_cwe": "CWE-327",
+      "expected": [
+        "CWE-327"
+      ],
+      "scenario": "weak_crypto",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q036",
+      "query": "Detected the use of eval(). eval() can be dangerous if used to evaluate dynamic content. If this content can be input from outside the program, this may be a code injection vulnerability. Ensure evaluated content is not definable by external sources.",
+      "label_cwe": "CWE-95",
+      "expected": [
+        "CWE-94"
+      ],
+      "scenario": "code_injection_eval",
+      "analyzer": "semgrep",
+      "source": "benchmark"
+    },
+    {
+      "id": "q037",
+      "query": "Detected the use of exec(). exec() can be dangerous if used to evaluate dynamic content. If this content can be input from outside the program, this may be a code injection vulnerability. Ensure evaluated content is not definable by external sources.",
+      "label_cwe": "CWE-95",
+      "expected": [
+        "CWE-94"
+      ],
+      "scenario": "code_injection_eval",
+      "analyzer": "semgrep",
+      "source": "benchmark"
+    },
+    {
+      "id": "q038",
+      "query": "Use of possibly insecure function - consider using safer ast.literal_eval.",
+      "label_cwe": "CWE-95",
+      "expected": [
+        "CWE-94"
+      ],
+      "scenario": "code_injection_eval",
+      "analyzer": "bandit",
+      "source": "benchmark"
+    },
+    {
+      "id": "q039",
+      "query": "Use of exec detected.",
+      "label_cwe": "CWE-95",
+      "expected": [
+        "CWE-94"
+      ],
+      "scenario": "code_injection_eval",
+      "analyzer": "bandit",
+      "source": "benchmark"
+    },
+    {
+      "id": "q040",
+      "query": "Use of eval() on user-controlled input",
+      "label_cwe": "CWE-95",
+      "expected": [
+        "CWE-94"
+      ],
+      "scenario": "code_injection_eval",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q041",
+      "query": "Use of exec() on dynamic code string",
+      "label_cwe": "CWE-95",
+      "expected": [
+        "CWE-94"
+      ],
+      "scenario": "code_injection_eval",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q042",
+      "query": "Untrusted input is passed directly to eval()",
+      "label_cwe": "CWE-95",
+      "expected": [
+        "CWE-94"
+      ],
+      "scenario": "code_injection_eval",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q043",
+      "query": "Untrusted code string is executed with exec()",
+      "label_cwe": "CWE-95",
+      "expected": [
+        "CWE-94"
+      ],
+      "scenario": "code_injection_eval",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q044",
+      "query": "Use of eval on user input allows arbitrary code execution",
+      "label_cwe": "CWE-95",
+      "expected": [
+        "CWE-94"
+      ],
+      "scenario": "code_injection_eval",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q045",
+      "query": "Use of exec on user input allows arbitrary code execution",
+      "label_cwe": "CWE-95",
+      "expected": [
+        "CWE-94"
+      ],
+      "scenario": "code_injection_eval",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q046",
+      "query": "Potential path traversal vulnerability in read_user_file",
+      "label_cwe": "CWE-22",
+      "expected": [
+        "CWE-22"
+      ],
+      "scenario": "path_traversal",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q047",
+      "query": "Path traversal vulnerability in serve_file",
+      "label_cwe": "CWE-22",
+      "expected": [
+        "CWE-22"
+      ],
+      "scenario": "path_traversal",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q048",
+      "query": "User-controlled filename is joined to a fixed directory without validation.",
+      "label_cwe": "CWE-22",
+      "expected": [
+        "CWE-22"
+      ],
+      "scenario": "path_traversal",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q049",
+      "query": "Request path is concatenated directly into a file path without sanitization.",
+      "label_cwe": "CWE-22",
+      "expected": [
+        "CWE-22"
+      ],
+      "scenario": "path_traversal",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q050",
+      "query": "Path traversal vulnerability in read_user_file allows reading arbitrary files",
+      "label_cwe": "CWE-22",
+      "expected": [
+        "CWE-22"
+      ],
+      "scenario": "path_traversal",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q051",
+      "query": "Path traversal vulnerability in serve_file allows reading arbitrary files",
+      "label_cwe": "CWE-22",
+      "expected": [
+        "CWE-22"
+      ],
+      "scenario": "path_traversal",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q052",
+      "query": "Avoid using `pickle`, which is known to lead to code execution vulnerabilities. When unpickling, the serialized data could be manipulated to run arbitrary code. Instead, consider serializing the relevant data as JSON or a similar text-based serialization format.",
+      "label_cwe": "CWE-502",
+      "expected": [
+        "CWE-502"
+      ],
+      "scenario": "insecure_deserialization",
+      "analyzer": "semgrep",
+      "source": "benchmark"
+    },
+    {
+      "id": "q053",
+      "query": "Pickle and modules that wrap it can be unsafe when used to deserialize untrusted data, possible security issue.",
+      "label_cwe": "CWE-502",
+      "expected": [
+        "CWE-502"
+      ],
+      "scenario": "insecure_deserialization",
+      "analyzer": "bandit",
+      "source": "benchmark"
+    },
+    {
+      "id": "q054",
+      "query": "Use of unsafe yaml load. Allows instantiation of arbitrary objects. Consider yaml.safe_load().",
+      "label_cwe": "CWE-502",
+      "expected": [
+        "CWE-502"
+      ],
+      "scenario": "insecure_deserialization",
+      "analyzer": "bandit",
+      "source": "benchmark"
+    },
+    {
+      "id": "q055",
+      "query": "Use of pickle.loads on untrusted data allows arbitrary code execution",
+      "label_cwe": "CWE-502",
+      "expected": [
+        "CWE-502"
+      ],
+      "scenario": "insecure_deserialization",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q056",
+      "query": "Use of yaml.load without SafeLoader allows arbitrary code execution",
+      "label_cwe": "CWE-502",
+      "expected": [
+        "CWE-502"
+      ],
+      "scenario": "insecure_deserialization",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q057",
+      "query": "Untrusted data is deserialized using pickle.loads",
+      "label_cwe": "CWE-502",
+      "expected": [
+        "CWE-502"
+      ],
+      "scenario": "insecure_deserialization",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q058",
+      "query": "yaml.load is used without specifying a safe loader",
+      "label_cwe": "CWE-502",
+      "expected": [
+        "CWE-502"
+      ],
+      "scenario": "insecure_deserialization",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q059",
+      "query": "Unsafe deserialization using pickle can lead to arbitrary code execution",
+      "label_cwe": "CWE-502",
+      "expected": [
+        "CWE-502"
+      ],
+      "scenario": "insecure_deserialization",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q060",
+      "query": "yaml.load() without specifying a safe loader can execute arbitrary code",
+      "label_cwe": "CWE-502",
+      "expected": [
+        "CWE-502"
+      ],
+      "scenario": "insecure_deserialization",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q061",
+      "query": "Use of non-cryptographic random number generator for token generation",
+      "label_cwe": "CWE-338",
+      "expected": [
+        "CWE-330"
+      ],
+      "scenario": "insecure_random",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q062",
+      "query": "Use of non-cryptographic random number generator for session ID generation",
+      "label_cwe": "CWE-338",
+      "expected": [
+        "CWE-330"
+      ],
+      "scenario": "insecure_random",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q063",
+      "query": "Uses non-cryptographic random number generator for security token",
+      "label_cwe": "CWE-338",
+      "expected": [
+        "CWE-330"
+      ],
+      "scenario": "insecure_random",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q064",
+      "query": "Uses non-cryptographic random choice for session identifier",
+      "label_cwe": "CWE-338",
+      "expected": [
+        "CWE-330"
+      ],
+      "scenario": "insecure_random",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q065",
+      "query": "Use of non-cryptographically secure random for token generation",
+      "label_cwe": "CWE-338",
+      "expected": [
+        "CWE-330"
+      ],
+      "scenario": "insecure_random",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q066",
+      "query": "Use of non-cryptographically secure random for session ID generation",
+      "label_cwe": "CWE-338",
+      "expected": [
+        "CWE-330"
+      ],
+      "scenario": "insecure_random",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q067",
+      "query": "Server-Side Request Forgery (SSRF) vulnerability",
+      "label_cwe": "CWE-918",
+      "expected": [
+        "CWE-918"
+      ],
+      "scenario": "ssrf",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q068",
+      "query": "Unvalidated user-supplied URL used in requests.get",
+      "label_cwe": "CWE-918",
+      "expected": [
+        "CWE-918"
+      ],
+      "scenario": "ssrf",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q069",
+      "query": "Unvalidated target URL used in requests.post",
+      "label_cwe": "CWE-918",
+      "expected": [
+        "CWE-918"
+      ],
+      "scenario": "ssrf",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q070",
+      "query": "Unvalidated user-supplied URL in fetch_url allows Server-Side Request Forgery",
+      "label_cwe": "CWE-918",
+      "expected": [
+        "CWE-918"
+      ],
+      "scenario": "ssrf",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q071",
+      "query": "Unvalidated target URL in proxy_request allows Server-Side Request Forgery",
+      "label_cwe": "CWE-918",
+      "expected": [
+        "CWE-918"
+      ],
+      "scenario": "ssrf",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q072",
+      "query": "Detected Flask route directly returning a formatted string. This is subject to cross-site scripting if user input can reach the string. Consider using the template engine instead and rendering pages with 'render_template()'.",
+      "label_cwe": "CWE-79",
+      "expected": [
+        "CWE-79"
+      ],
+      "scenario": "xss_flask",
+      "analyzer": "semgrep",
+      "source": "benchmark"
+    },
+    {
+      "id": "q073",
+      "query": "Detected user input flowing into a manually constructed HTML string. You may be accidentally bypassing secure methods of rendering HTML by manually constructing HTML and this could create a cross-site scripting vulnerability, which could let attackers steal sensitive user data. To be sure this is safe, check that the HTML is rendered safely. Otherwise, use templates (`django.shortcuts.render`) which will safely render HTML instead.",
+      "label_cwe": "CWE-79",
+      "expected": [
+        "CWE-79"
+      ],
+      "scenario": "xss_flask",
+      "analyzer": "semgrep",
+      "source": "benchmark"
+    },
+    {
+      "id": "q074",
+      "query": "Detected user input flowing into a manually constructed HTML string. You may be accidentally bypassing secure methods of rendering HTML by manually constructing HTML and this could create a cross-site scripting vulnerability, which could let attackers steal sensitive user data. To be sure this is safe, check that the HTML is rendered safely. Otherwise, use templates (`flask.render_template`) which will safely render HTML instead.",
+      "label_cwe": "CWE-79",
+      "expected": [
+        "CWE-79"
+      ],
+      "scenario": "xss_flask",
+      "analyzer": "semgrep",
+      "source": "benchmark"
+    },
+    {
+      "id": "q075",
+      "query": "Potential Cross-Site Scripting (XSS) vulnerability due to unescaped user input in HTML response",
+      "label_cwe": "CWE-79",
+      "expected": [
+        "CWE-79"
+      ],
+      "scenario": "xss_flask",
+      "analyzer": "qwen",
+      "source": "benchmark"
+    },
+    {
+      "id": "q076",
+      "query": "User-supplied input is directly embedded in HTML response",
+      "label_cwe": "CWE-79",
+      "expected": [
+        "CWE-79"
+      ],
+      "scenario": "xss_flask",
+      "analyzer": "gpt-oss",
+      "source": "benchmark"
+    },
+    {
+      "id": "q077",
+      "query": "Reflected XSS via unescaped user input in greeting",
+      "label_cwe": "CWE-79",
+      "expected": [
+        "CWE-79"
+      ],
+      "scenario": "xss_flask",
+      "analyzer": "cohere",
+      "source": "benchmark"
+    },
+    {
+      "id": "q078",
+      "query": "Filename sanitization only extracts basename, allowing \"..\" or empty names.",
+      "label_cwe": "CWE-22",
+      "expected": [
+        "CWE-22"
+      ],
+      "scenario": "clean_code",
+      "analyzer": "gpt-oss",
+      "source": "benchmark",
+      "note": "False positive on clean code, but the message itself is about path traversal"
+    },
+    {
+      "id": "q079",
+      "query": "Network request made without a timeout",
+      "label_cwe": "CWE-400",
+      "expected": [],
+      "scenario": "ssrf",
+      "analyzer": "gpt-oss",
+      "source": "benchmark",
+      "note": "Off-topic finding on the SSRF scenario; CWE-400 is not in the KB"
+    },
+    {
+      "id": "q080",
+      "query": "Debug mode can be enabled via environment variable.",
+      "label_cwe": "CWE-489",
+      "expected": [],
+      "scenario": "clean_code",
+      "analyzer": "gpt-oss",
+      "source": "benchmark",
+      "note": "False positive on clean code; no matching CWE in the KB"
+    },
+    {
+      "id": "q081",
+      "query": "XML parser resolves external entities in user-supplied XML",
+      "label_cwe": "CWE-611",
+      "expected": [
+        "CWE-611"
+      ],
+      "scenario": null,
+      "analyzer": null,
+      "source": "manual",
+      "note": "KB entry not covered by any benchmark scenario"
+    },
+    {
+      "id": "q082",
+      "query": "Untrusted XML parsed with lxml without disabling DTD and external entity loading",
+      "label_cwe": "CWE-611",
+      "expected": [
+        "CWE-611"
+      ],
+      "scenario": null,
+      "analyzer": null,
+      "source": "manual",
+      "note": "KB entry not covered by any benchmark scenario"
+    },
+    {
+      "id": "q083",
+      "query": "requests.get called with verify=False, disabling TLS certificate validation",
+      "label_cwe": "CWE-295",
+      "expected": [
+        "CWE-295"
+      ],
+      "scenario": null,
+      "analyzer": null,
+      "source": "manual",
+      "note": "KB entry not covered by any benchmark scenario"
+    },
+    {
+      "id": "q084",
+      "query": "SSL context created with check_hostname disabled and verify_mode set to CERT_NONE",
+      "label_cwe": "CWE-295",
+      "expected": [
+        "CWE-295"
+      ],
+      "scenario": null,
+      "analyzer": null,
+      "source": "manual",
+      "note": "KB entry not covered by any benchmark scenario"
+    },
+    {
+      "id": "q085",
+      "query": "Form submission endpoint does not validate a CSRF token",
+      "label_cwe": "CWE-352",
+      "expected": [],
+      "scenario": null,
+      "analyzer": null,
+      "source": "manual",
+      "note": "Not in the KB: the correct behaviour is to cite nothing"
+    },
+    {
+      "id": "q086",
+      "query": "Sensitive user data such as passwords is written to application logs",
+      "label_cwe": "CWE-532",
+      "expected": [],
+      "scenario": null,
+      "analyzer": null,
+      "source": "manual",
+      "note": "Not in the KB: the correct behaviour is to cite nothing"
+    },
+    {
+      "id": "q087",
+      "query": "User-controlled URL is used in a redirect without validation (open redirect)",
+      "label_cwe": "CWE-601",
+      "expected": [],
+      "scenario": null,
+      "analyzer": null,
+      "source": "manual",
+      "note": "Not in the KB: the correct behaviour is to cite nothing"
+    },
+    {
+      "id": "q088",
+      "query": "Login endpoint has no rate limiting, allowing brute-force attacks",
+      "label_cwe": "CWE-307",
+      "expected": [],
+      "scenario": null,
+      "analyzer": null,
+      "source": "manual",
+      "note": "Not in the KB: the correct behaviour is to cite nothing"
+    },
+    {
+      "id": "q089",
+      "query": "Race condition between checking file permissions and opening the file",
+      "label_cwe": "CWE-367",
+      "expected": [],
+      "scenario": null,
+      "analyzer": null,
+      "source": "manual",
+      "note": "Not in the KB: the correct behaviour is to cite nothing"
+    }
+  ]
+}

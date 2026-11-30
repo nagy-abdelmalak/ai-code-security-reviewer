@@ -1,0 +1,24 @@
+{
+  "id": "CWE-327",
+  "title": "Use of a Broken or Risky Cryptographic Algorithm",
+  "url": "https://cwe.mitre.org/data/definitions/327.html",
+  "owasp_2025": "A04:2025 - Cryptographic Failures",
+  "sections": [
+    {
+      "heading": "Description",
+      "text": "The product uses a broken or risky cryptographic algorithm or protocol."
+    },
+    {
+      "heading": "Extended Description",
+      "text": "Using a weak or outdated cryptographic algorithm (such as MD5 or SHA-1 for security purposes, DES, or RC4) undermines the confidentiality, integrity, or authenticity that cryptography is meant to provide. Attackers may be able to break the encryption, forge signatures, or find hash collisions. Rolling one's own cryptography, or misusing an otherwise strong primitive, can have the same effect."
+    },
+    {
+      "heading": "Common Consequences",
+      "text": "Confidentiality: protected data may be recovered. Integrity: signatures or message authentication codes may be forged, and hash collisions may be produced. Access Control: authentication built on weak cryptography can be bypassed."
+    },
+    {
+      "heading": "Potential Mitigations",
+      "text": "Use well-vetted, current algorithms and standard libraries (for example AES for encryption, SHA-256 or stronger for hashing, and bcrypt, scrypt, or Argon2 for password storage). Avoid MD5 and SHA-1 for security purposes. Do not implement custom cryptography. Keep cryptographic libraries up to date and make the algorithm configurable so weak choices can be replaced."
+    }
+  ]
+}

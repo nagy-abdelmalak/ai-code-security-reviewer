@@ -1,0 +1,24 @@
+{
+  "id": "CWE-502",
+  "title": "Deserialization of Untrusted Data",
+  "url": "https://cwe.mitre.org/data/definitions/502.html",
+  "owasp_2025": "A08:2025 - Software or Data Integrity Failures",
+  "sections": [
+    {
+      "heading": "Description",
+      "text": "The product deserializes untrusted data without sufficiently verifying that the resulting data will be valid."
+    },
+    {
+      "heading": "Extended Description",
+      "text": "Data that is serialized can be modified by an attacker before it is deserialized. If the deserialization process instantiates objects or executes logic based on the serialized stream (as with Python's pickle, PyYAML's unsafe load, or similar mechanisms), a crafted payload can trigger arbitrary code execution, object injection, or denial of service. Formats that support reconstruction of arbitrary objects are especially dangerous."
+    },
+    {
+      "heading": "Common Consequences",
+      "text": "Integrity and Availability: tampered objects can corrupt application state or crash the process. Confidentiality and Access Control: crafted payloads can lead to remote code execution and full system compromise."
+    },
+    {
+      "heading": "Potential Mitigations",
+      "text": "Do not deserialize data from untrusted sources with formats that reconstruct arbitrary objects (avoid pickle; use yaml.safe_load instead of yaml.load). Prefer data-only formats such as JSON. Apply integrity checks such as signatures or HMAC to serialized data. Constrain deserialization to the expected set of types."
+    }
+  ]
+}

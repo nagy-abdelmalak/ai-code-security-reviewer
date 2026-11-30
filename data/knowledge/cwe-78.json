@@ -1,0 +1,24 @@
+{
+  "id": "CWE-78",
+  "title": "Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')",
+  "url": "https://cwe.mitre.org/data/definitions/78.html",
+  "owasp_2025": "A05:2025 - Injection",
+  "sections": [
+    {
+      "heading": "Description",
+      "text": "The product constructs all or part of an OS command using externally-influenced input from an upstream component, but it does not neutralize or incorrectly neutralizes special elements that could modify the intended OS command when it is sent to a downstream component."
+    },
+    {
+      "heading": "Extended Description",
+      "text": "When software allows a user's input to be incorporated into a command executed by the operating system, an attacker can inject additional commands or arguments. This typically grants the attacker the privileges of the vulnerable application and can lead to full system compromise. The risk is greatest when a shell interpreter is invoked (for example via shell=True in Python's subprocess), because shell metacharacters such as ; | & and $() are then interpreted."
+    },
+    {
+      "heading": "Common Consequences",
+      "text": "Confidentiality, Integrity, and Availability: execution of arbitrary commands can read, modify, or destroy data and allow an attacker to take over the host."
+    },
+    {
+      "heading": "Potential Mitigations",
+      "text": "Avoid invoking a shell; pass arguments as a list to the OS API (for example subprocess.run([...], shell=False)). If a shell is unavoidable, apply strict allowlist validation and escaping. Run with least privilege. Prefer language-native libraries over shelling out to external commands."
+    }
+  ]
+}

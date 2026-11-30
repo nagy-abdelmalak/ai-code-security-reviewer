@@ -1,0 +1,24 @@
+{
+  "id": "CWE-94",
+  "title": "Improper Control of Generation of Code ('Code Injection')",
+  "url": "https://cwe.mitre.org/data/definitions/94.html",
+  "owasp_2025": "A05:2025 - Injection",
+  "sections": [
+    {
+      "heading": "Description",
+      "text": "The product constructs all or part of a code segment using externally-influenced input from an upstream component, but it does not neutralize or incorrectly neutralizes special elements that could modify the syntax or behavior of the intended code segment."
+    },
+    {
+      "heading": "Extended Description",
+      "text": "When untrusted input is passed to a dynamic evaluation function (such as eval, exec, or template rendering that compiles code), an attacker can inject code that the interpreter executes with the application's privileges. Unlike OS command injection, which targets the operating system shell, code injection targets the application's own language runtime and can lead to arbitrary code execution within the process."
+    },
+    {
+      "heading": "Common Consequences",
+      "text": "Confidentiality, Integrity, and Availability: arbitrary code execution in the application context; complete compromise of the process is possible."
+    },
+    {
+      "heading": "Potential Mitigations",
+      "text": "Never pass untrusted input to eval, exec, or equivalent dynamic-execution functions. Use safe parsers instead (for example ast.literal_eval for Python literals, or json for data). Sandbox or eliminate dynamic evaluation entirely. Where dynamic behavior is unavoidable, validate input against strict allowlists."
+    }
+  ]
+}

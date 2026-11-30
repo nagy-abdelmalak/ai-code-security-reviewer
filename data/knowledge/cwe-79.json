@@ -1,0 +1,24 @@
+{
+  "id": "CWE-79",
+  "title": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+  "url": "https://cwe.mitre.org/data/definitions/79.html",
+  "owasp_2025": "A05:2025 - Injection",
+  "sections": [
+    {
+      "heading": "Description",
+      "text": "The product does not neutralize or incorrectly neutralizes user-controllable input before it is placed in output that is used as a web page that is served to other users."
+    },
+    {
+      "heading": "Extended Description",
+      "text": "Cross-site scripting (XSS) vulnerabilities occur when untrusted data enters a web application and the application includes that data in dynamic content sent to a web user without validating or encoding it. The attacker's malicious script then runs in the victim's browser under the origin of the vulnerable site, enabling session hijacking, credential theft, defacement, or redirection. There are three main variants: reflected (non-persistent), stored (persistent), and DOM-based XSS."
+    },
+    {
+      "heading": "Common Consequences",
+      "text": "Confidentiality: theft of cookies, session tokens, and other sensitive browser data. Integrity: modification of the page content shown to the user. Access Control: bypass of same-origin protections and execution of actions as the victim."
+    },
+    {
+      "heading": "Potential Mitigations",
+      "text": "Contextually output-encode all untrusted data based on where it is placed (HTML body, attribute, JavaScript, URL, or CSS context). Prefer templating engines with automatic context-aware escaping and keep autoescaping enabled. Validate input against allowlists. Apply a Content Security Policy as defense in depth. Set HttpOnly on session cookies to limit token theft."
+    }
+  ]
+}

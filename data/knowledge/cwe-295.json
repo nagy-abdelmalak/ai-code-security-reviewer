@@ -1,0 +1,24 @@
+{
+  "id": "CWE-295",
+  "title": "Improper Certificate Validation",
+  "url": "https://cwe.mitre.org/data/definitions/295.html",
+  "owasp_2025": "A04:2025 - Cryptographic Failures",
+  "sections": [
+    {
+      "heading": "Description",
+      "text": "The product does not validate, or incorrectly validates, a certificate."
+    },
+    {
+      "heading": "Extended Description",
+      "text": "When a certificate is not properly validated (for example, certificate verification is disabled with verify=False, hostname checking is skipped, or validation errors are ignored), the product cannot be sure it is communicating with the intended endpoint. This enables man-in-the-middle attacks in which an adversary presents a fraudulent certificate and intercepts or modifies traffic that is assumed to be protected by TLS."
+    },
+    {
+      "heading": "Common Consequences",
+      "text": "Confidentiality and Integrity: attackers can intercept and modify supposedly encrypted communications. Access Control: authentication based on the certificate can be bypassed."
+    },
+    {
+      "heading": "Potential Mitigations",
+      "text": "Always validate certificates against a trusted certificate authority and verify the hostname; never disable verification in production (avoid verify=False). Use up-to-date TLS libraries with secure defaults. Consider certificate pinning for high-value connections. Fail closed when validation errors occur."
+    }
+  ]
+}

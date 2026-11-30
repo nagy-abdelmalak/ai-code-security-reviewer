@@ -1,0 +1,24 @@
+{
+  "id": "CWE-798",
+  "title": "Use of Hard-coded Credentials",
+  "url": "https://cwe.mitre.org/data/definitions/798.html",
+  "owasp_2025": "A07:2025 - Authentication Failures",
+  "sections": [
+    {
+      "heading": "Description",
+      "text": "The product contains hard-coded credentials, such as a password or cryptographic key, which it uses for its own inbound authentication, outbound communication to external components, or encryption of internal data."
+    },
+    {
+      "heading": "Extended Description",
+      "text": "Hard-coded credentials embedded in source code, configuration, or binaries are a serious weakness because they are difficult to change and are the same across all deployments. Anyone with access to the code or artifact, including attackers who reverse-engineer it, can recover the secret and gain unauthorized access. Two main variants exist: inbound (a hard-coded password or key that grants access to the product) and outbound (credentials the product uses to connect to another service)."
+    },
+    {
+      "heading": "Common Consequences",
+      "text": "Access Control: attackers can authenticate as the application or its users. Confidentiality and Integrity: exposed keys can decrypt protected data or forge trusted messages."
+    },
+    {
+      "heading": "Potential Mitigations",
+      "text": "Store secrets outside of source code in a secrets manager or environment configuration. Rotate credentials regularly and use different credentials per deployment. Never commit secrets to version control, and scan repositories for leaked secrets. Use strong, unique credentials for each environment."
+    }
+  ]
+}
