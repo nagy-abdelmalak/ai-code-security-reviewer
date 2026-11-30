@@ -11,6 +11,7 @@ SentenceTransformer embedder (concrete adapter for the Embedder port).
 from app.core.logging import get_logger
 from app.rag.constants import DEFAULT_EMBEDDING_MODEL, EMBEDDING_DIM
 from sentence_transformers import SentenceTransformer
+from transformers.utils import logging as transformers_logging
 
 logger = get_logger(__name__)
 
@@ -22,6 +23,7 @@ class SentenceTransformerEmbedder:
     """
     def __init__(self, model_name: str = DEFAULT_EMBEDDING_MODEL) -> None:
         logger.info("embedder_loading", model=model_name)
+        transformers_logging.disable_progress_bar()
         self._model = SentenceTransformer(model_name)
         self._dim = self._model.get_embedding_dimension()
 
