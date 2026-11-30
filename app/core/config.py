@@ -78,7 +78,7 @@ class Settings(BaseSettings):
 
     # --- RAG ---
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
-    RAG_TOP_K: int = 5
+    RAG_TOP_K: int = 3
     RAG_ENABLED: bool = True
     RAG_MIN_SCORE: float = 0.35
 
