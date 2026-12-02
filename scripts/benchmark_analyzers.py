@@ -9,30 +9,28 @@ vulnerability scenarios and produces:
   - Metrics:        TP, FP, FN, Precision, Recall, F1 per analyzer
 
 Usage:
+    # Run all configured analyzers
     uv run python -m scripts.benchmark_analyzers
 
-    # Run with specific SAST only:
-    ENABLED_SAST_ANALYZERS=semgrep uv run python -m scripts.benchmark_analyzers
+    # Run selected analyzers
+    uv run python -m scripts.benchmark_analyzers --analyzers semgrep
+    uv run python -m scripts.benchmark_analyzers --analyzers semgrep bandit
+    uv run python -m scripts.benchmark_analyzers --analyzers azure_openai:gpt-4.1-mini
+
+Benchmark scenarios: data/benchmarks/analyzer_scenarios.json
 
 Requirements:
     - semgrep installed  (uv add semgrep)
     - bandit installed   (uv add bandit)
     - API keys in .env   (GROQ_API_KEY, OPENAI_API_KEY, etc.)
 
-# Run A — Semgrep only
-ENABLED_SAST_ANALYZERS=semgrep uv run python -m scripts.benchmark_analyzers
-
-# Run B — Bandit only  
-ENABLED_SAST_ANALYZERS=bandit uv run python -m scripts.benchmark_analyzers
-
-# Run C — Semgrep + Bandit + all LLMs
-uv run python -m scripts.benchmark_analyzers
 """
 
+import argparse
 import asyncio
 import json
 import sys
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -50,222 +48,72 @@ REPORTS_DIR = Path("reports")
 REPORTS_DIR.mkdir(exist_ok=True)
 
 
-# ── Vulnerability Scenarios ─────────────────────────────────────────────────────
-# Each scenario targets a specific OWASP Top 10 / CWE category.
-# "expected_severity" drives TP/FP/FN classification:
-#   - "none"   → clean code control group (findings = false positives)
-#   - anything else → vulnerability expected (no finding = false negative)
+SCENARIO_FIELDS = ("name", "owasp", "cwe", "expected_severity", "code")
+EXPECTED_SEVERITIES = {"none", "low", "medium", "high", "critical"}
 
-SCENARIOS: dict[str, dict] = {
 
-    "sql_injection_fstring": {
-        "name": "SQL Injection — f-string interpolation",
-        "owasp": "A03:2021 - Injection",
-        "cwe": "CWE-89",
-        "expected_severity": "high",
-        "code": '''\
-import sqlite3
+def load_scenarios(path: Path | None = None) -> dict[str, dict[str, str]]:
+    scenario_path = path if path is not None else (
+        Path(__file__).resolve().parents[1]
+        / "data"
+        / "benchmarks"
+        / "analyzer_scenarios.json"
+    )
+    raw_scenarios = json.loads(scenario_path.read_text(encoding="utf-8"))
+    if not isinstance(raw_scenarios, dict) or not raw_scenarios:
+        raise ValueError(
+            f"Scenario file must contain a non-empty object: {scenario_path}"
+        )
 
-def get_user_profile(username):
-    conn = sqlite3.connect("users.db")
-    cursor = conn.cursor()
-    query = f"SELECT * FROM profiles WHERE username = \'{username}\'"
-    cursor.execute(query)
-    return cursor.fetchall()
-''',
-    },
+    scenarios: dict[str, dict[str, str]] = {}
+    for scenario_id, scenario in raw_scenarios.items():
+        if not isinstance(scenario_id, str) or not scenario_id.strip():
+            raise ValueError(
+                f"Scenario IDs must be non-empty strings: {scenario_path}"
+            )
+        if not isinstance(scenario, dict):
+            raise ValueError(
+                f"Scenario '{scenario_id}' must be an object: {scenario_path}"
+            )
 
-    "sql_injection_concat": {
-        "name": "SQL Injection — string concatenation",
-        "owasp": "A03:2021 - Injection",
-        "cwe": "CWE-89",
-        "expected_severity": "high",
-        "code": '''\
-import sqlite3
+        missing_fields = set(SCENARIO_FIELDS) - scenario.keys()
+        if missing_fields:
+            missing = ", ".join(sorted(missing_fields))
+            raise ValueError(
+                f"Scenario '{scenario_id}' is missing required fields: {missing}"
+            )
 
-def search_users(name):
-    conn = sqlite3.connect("users.db")
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM users WHERE name = \'" + name + "\'")
-    return cursor.fetchall()
-''',
-    },
+        for field_name in SCENARIO_FIELDS:
+            value = scenario[field_name]
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(
+                    f"Scenario '{scenario_id}' field '{field_name}' must be a non-empty string"
+                )
 
-    "command_injection": {
-        "name": "Command Injection — shell=True",
-        "owasp": "A03:2021 - Injection",
-        "cwe": "CWE-78",
-        "expected_severity": "high",
-        "code": '''\
-import subprocess
+        if scenario["expected_severity"] not in EXPECTED_SEVERITIES:
+            raise ValueError(
+                f"Scenario '{scenario_id}' has invalid expected_severity "
+                f"{scenario['expected_severity']!r}"
+            )
 
-def run_user_command(user_input):
-    result = subprocess.call(user_input, shell=True)
-    return result
+        scenarios[scenario_id] = {
+            field_name: scenario[field_name]
+            for field_name in SCENARIO_FIELDS
+        }
 
-def ping_host(hostname):
-    subprocess.Popen("ping -c 1 " + hostname, shell=True)
-''',
-    },
+    if not any(s["expected_severity"] == "none" for s in scenarios.values()):
+        raise ValueError("Scenario file must include at least one clean control scenario.")
+    if not any(s["expected_severity"] != "none" for s in scenarios.values()):
+        raise ValueError("Scenario file must include at least one vulnerable scenario.")
 
-    "hardcoded_secrets": {
-        "name": "Hardcoded Secrets — API keys and passwords",
-        "owasp": "A02:2021 - Cryptographic Failures",
-        "cwe": "CWE-798",
-        "expected_severity": "high",
-        "code": '''\
-import os
+    return scenarios
 
-API_KEY = "sk-1234567890abcdef1234567890abcdef"
-DB_PASSWORD = "super_secret_production_password"
-AWS_SECRET_KEY = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
 
-def connect():
-    return os.getenv("DB_URL")
-''',
-    },
-
-    "weak_crypto": {
-        "name": "Weak Cryptography — MD5 / SHA1",
-        "owasp": "A02:2021 - Cryptographic Failures",
-        "cwe": "CWE-327",
-        "expected_severity": "medium",
-        "code": '''\
-import hashlib
-
-def hash_password(password):
-    return hashlib.md5(password.encode()).hexdigest()
-
-def verify_integrity(data):
-    return hashlib.sha1(data).hexdigest()
-''',
-    },
-
-    "code_injection_eval": {
-        "name": "Code Injection — eval() / exec()",
-        "owasp": "A03:2021 - Injection",
-        "cwe": "CWE-95",
-        "expected_severity": "high",
-        "code": '''\
-def process_expression(user_input):
-    result = eval(user_input)
-    return result
-
-def run_dynamic_code(code_string):
-    exec(code_string)
-''',
-    },
-
-    "path_traversal": {
-        "name": "Path Traversal — unsanitized file path",
-        "owasp": "A01:2021 - Broken Access Control",
-        "cwe": "CWE-22",
-        "expected_severity": "high",
-        "code": '''\
-import os
-
-def read_user_file(filename):
-    filepath = os.path.join("/data/uploads", filename)
-    with open(filepath, "r") as f:
-        return f.read()
-
-def serve_file(request_path):
-    with open("/var/www/" + request_path) as f:
-        return f.read()
-''',
-    },
-
-    "insecure_deserialization": {
-        "name": "Insecure Deserialization — pickle / yaml",
-        "owasp": "A08:2021 - Software and Data Integrity Failures",
-        "cwe": "CWE-502",
-        "expected_severity": "high",
-        "code": '''\
-import pickle
-import yaml
-
-def load_user_data(data_bytes):
-    return pickle.loads(data_bytes)
-
-def parse_config(yaml_string):
-    return yaml.load(yaml_string)
-''',
-    },
-
-    "insecure_random": {
-        "name": "Insecure Randomness — random module for security",
-        "owasp": "A02:2021 - Cryptographic Failures",
-        "cwe": "CWE-338",
-        "expected_severity": "medium",
-        "code": '''\
-import random
-
-def generate_token():
-    return random.randint(100000, 999999)
-
-def generate_session_id():
-    chars = "abcdefghijklmnopqrstuvwxyz0123456789"
-    return "".join(random.choice(chars) for _ in range(32))
-''',
-    },
-
-    "ssrf": {
-        "name": "SSRF — Server-Side Request Forgery",
-        "owasp": "A10:2021 - Server-Side Request Forgery",
-        "cwe": "CWE-918",
-        "expected_severity": "high",
-        "code": '''\
-import requests
-
-def fetch_url(user_provided_url):
-    response = requests.get(user_provided_url)
-    return response.text
-
-def proxy_request(target):
-    return requests.post(target, data={"action": "fetch"})
-''',
-    },
-
-    "xss_flask": {
-        "name": "XSS — Reflected via Flask response",
-        "owasp": "A03:2021 - Injection",
-        "cwe": "CWE-79",
-        "expected_severity": "medium",
-        "code": '''\
-from flask import Flask, request
-
-app = Flask(__name__)
-
-@app.route("/greet")
-def greet():
-    name = request.args.get("name", "")
-    return f"<h1>Hello, {name}!</h1>"
-''',
-    },
-
-    "clean_code": {
-        "name": "Clean Code — no vulnerabilities (control group)",
-        "owasp": "none",
-        "cwe": "none",
-        "expected_severity": "none",
-        "code": '''\
-import os
-from pathlib import Path
-
-def get_config() -> dict:
-    """Safely load configuration from environment variables only."""
-    return {
-        "db_url": os.environ.get("DATABASE_URL", ""),
-        "debug": os.environ.get("DEBUG", "false").lower() == "true",
-        "secret_key": os.environ.get("SECRET_KEY", ""),
-    }
-
-def sanitize_filename(name: str) -> str:
-    """Extract only the basename to prevent path traversal."""
-    return Path(name).name
-''',
-    },
-}
+SCENARIOS = load_scenarios()
+VULNERABILITY_SCENARIO_COUNT = sum(
+    scenario["expected_severity"] != "none" for scenario in SCENARIOS.values()
+)
+CLEAN_SCENARIO_COUNT = len(SCENARIOS) - VULNERABILITY_SCENARIO_COUNT
 
 
 # ── Data classes ────────────────────────────────────────────────────────────────
@@ -324,10 +172,48 @@ class AnalyzerMetrics:
 
 # ── Analyzer builder ────────────────────────────────────────────────────────────
 
-def build_analyzers() -> list:
+SAST_ANALYZERS = {"semgrep", "bandit"}
+
+
+def parse_analyzers(values: list[str]) -> list[str]:
+    names = [
+        name.strip()
+        for value in values
+        for name in value.split(",")
+        if name.strip()
+    ]
+    if not names:
+        raise ValueError("Select at least one analyzer.")
+
+    invalid = []
+    for name in names:
+        if name in SAST_ANALYZERS:
+            continue
+        provider, separator, model = name.partition(":")
+        if not separator or not provider.strip() or not model.strip():
+            invalid.append(name)
+    if invalid:
+        raise ValueError(
+            "Unknown analyzer(s): "
+            f"{', '.join(invalid)}. Use semgrep, bandit, or provider:model."
+        )
+
+    return list(dict.fromkeys(names))
+
+
+def build_analyzers(selected_analyzers: list[str] | None = None) -> list:
     analyzers = []
 
-    for name in settings.get_sast_analyzers():
+    if selected_analyzers is None:
+        sast_names = settings.get_sast_analyzers()
+        llm_models = LLM_AVAILABLE_MODELS
+    else:
+        sast_names = [name for name in selected_analyzers if name in SAST_ANALYZERS]
+        llm_models = [
+            name for name in selected_analyzers if name not in SAST_ANALYZERS
+        ]
+
+    for name in sast_names:
         if name == "semgrep":
             try:
                 from app.analyzers.semgrep import SemgrepAnalyzer
@@ -344,7 +230,7 @@ def build_analyzers() -> list:
             except Exception as e:
                 print(f"  ⚠️  Bandit failed: {e}")
 
-    for model_str in LLM_AVAILABLE_MODELS:
+    for model_str in llm_models:
         config = settings.get_llm_config(model_str)
         if config is None:
             print(f"  ⚠️  {model_str} skipped (no API key)")
@@ -443,13 +329,17 @@ def short_label(label: str) -> str:
 
 # ── Main ────────────────────────────────────────────────────────────────────────
 
-async def run_benchmark() -> None:
+async def run_benchmark(selected_analyzers: list[str] | None = None) -> None:
     div("ANALYZER BENCHMARK — AI Code Security Reviewer")
     print(f"  Date:      {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
-    print(f"  Scenarios: {len(SCENARIOS)} ({len(SCENARIOS)-1} vulnerable + 1 clean code control)")
+    print(
+        f"  Scenarios: {len(SCENARIOS)} "
+        f"({VULNERABILITY_SCENARIO_COUNT} vulnerable + "
+        f"{CLEAN_SCENARIO_COUNT} clean control(s))"
+    )
     print(f"\n  Loading analyzers...")
 
-    analyzers = build_analyzers()
+    analyzers = build_analyzers(selected_analyzers)
     if not analyzers:
         print("\n  ❌ No analyzers loaded. Check .env and installed tools.")
         return
@@ -597,7 +487,10 @@ async def run_benchmark() -> None:
 
     # ── Metrics ─────────────────────────────────────────────────────────────────
     div("METRICS — Precision / Recall / F1-Score")
-    print(f"  Computed on {len(SCENARIOS)-1} vulnerability scenarios (clean code excluded from P/R/F1)\n")
+    print(
+        f"  Computed on {VULNERABILITY_SCENARIO_COUNT} vulnerability scenarios "
+        "(clean code excluded from P/R/F1)\n"
+    )
 
     metrics_list: list[AnalyzerMetrics] = []
     for label in labels:
@@ -615,37 +508,42 @@ async def run_benchmark() -> None:
               f"  {m.precision:>9.1%}  {m.recall:>7.1%}  {m.f1_score:>5.3f}"
               f"  {m.total_findings:>8}  {m.avg_duration_ms:>7.0f}ms")
 
-    # ── Thesis observations ─────────────────────────────────────────────────────
-    div("THESIS OBSERVATIONS")
-
     sast_labels = [l for l in labels if l.startswith("SAST")]
     llm_labels  = [l for l in labels if l.startswith("LLM")]
 
     llm_advantage, sast_advantage, both_detected, neither_detected = [], [], [], []
 
-    for scenario_id, scenario in SCENARIOS.items():
-        if scenario["expected_severity"] == "none":
-            continue
+    if sast_labels and llm_labels:
+        div("THESIS OBSERVATIONS")
 
-        def detected_by(label_list):
-            return any(
-                r.is_true_positive
-                for l in label_list
-                for r in all_results
-                if r.scenario_id == scenario_id and r.analyzer_name == l
-            )
+        for scenario_id, scenario in SCENARIOS.items():
+            if scenario["expected_severity"] == "none":
+                continue
 
-        sast_ok = detected_by(sast_labels)
-        llm_ok  = detected_by(llm_labels) if llm_labels else False
+            def detected_by(label_list):
+                return any(
+                    r.is_true_positive
+                    for l in label_list
+                    for r in all_results
+                    if r.scenario_id == scenario_id and r.analyzer_name == l
+                )
 
-        if llm_ok and not sast_ok:
-            llm_advantage.append(scenario["name"])
-        elif sast_ok and not llm_ok:
-            sast_advantage.append(scenario["name"])
-        elif sast_ok and llm_ok:
-            both_detected.append(scenario["name"])
-        else:
-            neither_detected.append(scenario["name"])
+            sast_ok = detected_by(sast_labels)
+            llm_ok  = detected_by(llm_labels)
+
+            if llm_ok and not sast_ok:
+                llm_advantage.append(scenario["name"])
+            elif sast_ok and not llm_ok:
+                sast_advantage.append(scenario["name"])
+            elif sast_ok and llm_ok:
+                both_detected.append(scenario["name"])
+            else:
+                neither_detected.append(scenario["name"])
+    else:
+        print(
+            "\n  SAST-vs-LLM comparison skipped; select at least one analyzer "
+            "from each group to compare them."
+        )
 
     fp_instances = [
         (scenario["name"], short_label(label))
@@ -656,38 +554,39 @@ async def run_benchmark() -> None:
         if r.scenario_id == scenario_id and r.analyzer_name == label and r.is_false_positive
     ]
 
-    if both_detected:
+    if sast_labels and llm_labels and both_detected:
         print(f"\n  ✅ Detected by ALL ({len(both_detected)} scenarios):")
         for s in both_detected:
             print(f"     • {s}")
 
-    if llm_advantage:
+    if sast_labels and llm_labels and llm_advantage:
         print(f"\n  🤖 LLM-only detections — {len(llm_advantage)} scenario(s) [semantic understanding]:")
         for s in llm_advantage:
             print(f"     • {s}")
 
-    if sast_advantage:
+    if sast_labels and llm_labels and sast_advantage:
         print(f"\n  🔍 SAST-only detections — {len(sast_advantage)} scenario(s) [explicit pattern matching]:")
         for s in sast_advantage:
             print(f"     • {s}")
 
-    if neither_detected:
+    if sast_labels and llm_labels and neither_detected:
         print(f"\n  ❌ Missed by ALL ({len(neither_detected)} scenarios) — coverage gap:")
         for s in neither_detected:
             print(f"     • {s}")
 
     if fp_instances:
-        print(f"\n  ⚠️  False positives on clean code (hallucinations):")
+        print("\n  ⚠️  False positives on clean code:")
         for name, analyzer in fp_instances:
             print(f"     • [{analyzer}] {name}")
     else:
         print(f"\n  ✅ Zero false positives on clean code across all analyzers.")
 
-    print(f"""
+    if sast_labels and llm_labels:
+        print(f"""
   ─── Key findings for Chapter 5 ─────────────────────────────────────────────
   Complementarity: {len(llm_advantage)} scenarios where LLM caught what SAST missed
                    {len(sast_advantage)} scenarios where SAST caught what LLM missed
-  Coverage:        {len(both_detected)} / {len(SCENARIOS)-1} vulnerabilities caught by at least one approach
+  Coverage:        {len(both_detected)} / {VULNERABILITY_SCENARIO_COUNT} vulnerabilities caught by at least one approach
   Reliability:     SAST = 0 hallucinations | LLM = {len(fp_instances)} false positive(s) on clean code
   Recommendation:  Run SAST first (fast, deterministic), add LLM for semantic gaps
 """)
@@ -700,7 +599,7 @@ async def run_benchmark() -> None:
         "metadata": {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "scenarios_count": len(SCENARIOS),
-            "vulnerability_scenarios": len(SCENARIOS) - 1,
+            "vulnerability_scenarios": VULNERABILITY_SCENARIO_COUNT,
             "analyzers": labels,
             "config": {
                 "semgrep_rulesets": settings.SEMGREP_RULESET,
@@ -741,5 +640,28 @@ async def run_benchmark() -> None:
     print(f"  Use metrics[] and thesis_observations[] for Chapter 5 tables.\n")
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Benchmark configured code analyzers.")
+    parser.add_argument(
+        "--analyzers",
+        nargs="+",
+        metavar="ANALYZER",
+        help=(
+            "Analyzers to run: semgrep, bandit, or provider:model. "
+            "Separate multiple names with spaces or commas."
+        ),
+    )
+    args = parser.parse_args()
+
+    try:
+        selected_analyzers = (
+            parse_analyzers(args.analyzers) if args.analyzers is not None else None
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    asyncio.run(run_benchmark(selected_analyzers))
+
+
 if __name__ == "__main__":
-    asyncio.run(run_benchmark())
+    main()
