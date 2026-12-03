@@ -6,7 +6,10 @@ Runs all configured SAST and LLM analyzers against a curated set of
 vulnerability scenarios and produces:
   - Console output: per-scenario findings + summary comparison table
   - JSON report:    full structured data for thesis statistical analysis
-  - Metrics:        TP, FP, FN, Precision, Recall, F1 per analyzer
+  - Metrics:        TP, FP, FN, Precision, Recall, F1 per analyzer,
+                    counted per vulnerability: a finding counts only if it
+                    has the right line AND the right CWE
+                    (see scripts/benchmark_scoring.py)
 
 Usage:
     # Run all configured analyzers
@@ -16,6 +19,12 @@ Usage:
     uv run python -m scripts.benchmark_analyzers --analyzers semgrep
     uv run python -m scripts.benchmark_analyzers --analyzers semgrep bandit
     uv run python -m scripts.benchmark_analyzers --analyzers azure_openai:gpt-4.1-mini
+
+    # Accept findings up to N lines away from the expected line (default 0)
+    uv run python -m scripts.benchmark_analyzers --line-tolerance 1
+
+LLMs report a CWE only with prompt v2.1 or later (LLM_PROMPT_VERSION=v2.1).
+With older prompts every LLM finding is scored "no CWE" (a false positive).
 
 Benchmark scenarios: data/benchmarks/analyzer_scenarios.json
 
@@ -30,7 +39,7 @@ import argparse
 import asyncio
 import json
 import sys
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -40,6 +49,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.core.config import LLM_AVAILABLE_MODELS, settings
 from app.core.logging import configure_logging, get_logger
 from app.analyzers.port import AnalysisResult, AnalysisStatus
+from scripts.benchmark_scoring import (
+    FALSE_POSITIVE_VERDICTS,
+    Counts,
+    ScenarioScore,
+    Verdict,
+    parse_expected,
+    score_scenario,
+)
 
 configure_logging()
 logger = get_logger(__name__)
@@ -52,7 +69,7 @@ SCENARIO_FIELDS = ("name", "owasp", "cwe", "expected_severity", "code")
 EXPECTED_SEVERITIES = {"none", "low", "medium", "high", "critical"}
 
 
-def load_scenarios(path: Path | None = None) -> dict[str, dict[str, str]]:
+def load_scenarios(path: Path | None = None) -> dict[str, dict]:
     scenario_path = path if path is not None else (
         Path(__file__).resolve().parents[1]
         / "data"
@@ -65,7 +82,7 @@ def load_scenarios(path: Path | None = None) -> dict[str, dict[str, str]]:
             f"Scenario file must contain a non-empty object: {scenario_path}"
         )
 
-    scenarios: dict[str, dict[str, str]] = {}
+    scenarios: dict[str, dict] = {}
     for scenario_id, scenario in raw_scenarios.items():
         if not isinstance(scenario_id, str) or not scenario_id.strip():
             raise ValueError(
@@ -96,10 +113,34 @@ def load_scenarios(path: Path | None = None) -> dict[str, dict[str, str]]:
                 f"{scenario['expected_severity']!r}"
             )
 
+        # Ground truth: one entry per real vulnerability in the sample.
+        if not isinstance(scenario.get("expected"), list):
+            raise TypeError(
+                f"Scenario '{scenario_id}' needs an 'expected' list (ground truth)"
+            )
+        expected = parse_expected(scenario["expected"])
+        is_clean = scenario["expected_severity"] == "none"
+        if is_clean and expected:
+            raise ValueError(
+                f"Clean scenario '{scenario_id}' must have an empty 'expected' list"
+            )
+        if not is_clean and not expected:
+            raise ValueError(
+                f"Vulnerable scenario '{scenario_id}' needs at least one expected vulnerability"
+            )
+        code_lines = len(scenario["code"].splitlines())
+        for vuln in expected:
+            if max(vuln.lines) > code_lines:
+                raise ValueError(
+                    f"Scenario '{scenario_id}': '{vuln.id}' points past the last line "
+                    f"({code_lines})"
+                )
+
         scenarios[scenario_id] = {
             field_name: scenario[field_name]
             for field_name in SCENARIO_FIELDS
         }
+        scenarios[scenario_id]["expected"] = expected
 
     if not any(s["expected_severity"] == "none" for s in scenarios.values()):
         raise ValueError("Scenario file must include at least one clean control scenario.")
@@ -114,17 +155,21 @@ VULNERABILITY_SCENARIO_COUNT = sum(
     scenario["expected_severity"] != "none" for scenario in SCENARIOS.values()
 )
 CLEAN_SCENARIO_COUNT = len(SCENARIOS) - VULNERABILITY_SCENARIO_COUNT
+EXPECTED_VULN_COUNT = sum(len(s["expected"]) for s in SCENARIOS.values())
 
 
 # ── Data classes ────────────────────────────────────────────────────────────────
 
-@dataclass
+@dataclass(frozen=True)
 class FindingRecord:
     severity: str
     line_number: int
     rule_id: str
     message: str
     explanation: str | None = None
+    cwe: str | None = None
+    verdict: str | None = None        # set by scoring, see Verdict
+    matched_vuln: str | None = None   # expected vuln id, for TP / duplicate
 
 
 @dataclass
@@ -135,35 +180,23 @@ class ScenarioResult:
     duration_ms: int
     findings: list[FindingRecord] = field(default_factory=list)
     error_message: str | None = None
-    is_true_positive: bool = False
-    is_false_positive: bool = False
-    is_false_negative: bool = False
+    score: ScenarioScore | None = None  # None when the run failed
+
+    @property
+    def failed(self) -> bool:
+        return self.score is None
 
 
 @dataclass
 class AnalyzerMetrics:
     analyzer_name: str
-    true_positives: int = 0
-    false_positives: int = 0
-    false_negatives: int = 0
+    counts: Counts = field(default_factory=Counts)
+    clean_fp: int = 0          # false positives on clean-code controls
+    vulnerable_runs: int = 0
+    errors: int = 0            # failed runs, excluded from the counts above
     total_findings: int = 0
     total_duration_ms: int = 0
     scenarios_run: int = 0
-
-    @property
-    def precision(self) -> float:
-        denom = self.true_positives + self.false_positives
-        return round(self.true_positives / denom, 3) if denom else 0.0
-
-    @property
-    def recall(self) -> float:
-        denom = self.true_positives + self.false_negatives
-        return round(self.true_positives / denom, 3) if denom else 0.0
-
-    @property
-    def f1_score(self) -> float:
-        p, r = self.precision, self.recall
-        return round(2 * p * r / (p + r), 3) if (p + r) else 0.0
 
     @property
     def avg_duration_ms(self) -> float:
@@ -256,13 +289,26 @@ def _label(analyzer) -> str:
 
 # ── Classification ──────────────────────────────────────────────────────────────
 
-def _classify(
+def _score(
     scenario_id: str,
     label: str,
     result: AnalysisResult,
     scenario: dict,
+    line_tolerance: int,
 ) -> ScenarioResult:
 
+    status = result.status.value if hasattr(result.status, "value") else str(result.status)
+
+    # Score first, on the analyzer's own findings. A failed run is an error,
+    # not a miss: it is reported, never scored.
+    score = (
+        score_scenario(scenario["expected"], result.findings, line_tolerance)
+        if status == AnalysisStatus.COMPLETED.value
+        else None
+    )
+    verdicts = score.verdicts if score else (None,) * len(result.findings)
+
+    # Then build each record once, complete, with its verdict.
     findings = [
         FindingRecord(
             severity=f.severity.value,
@@ -270,29 +316,22 @@ def _classify(
             rule_id=f.rule_id,
             message=f.message,
             explanation=f.explanation,
+            cwe=f.cwe,
+            verdict=v.verdict.value if v else None,
+            matched_vuln=v.matched_vuln if v else None,
         )
-        for f in result.findings
+        for f, v in zip(result.findings, verdicts, strict=True)
     ]
 
-    sr = ScenarioResult(
+    return ScenarioResult(
         scenario_id=scenario_id,
         analyzer_name=label,
-        status=result.status.value if hasattr(result.status, "value") else str(result.status),
+        status=status,
         duration_ms=result.duration_ms,
         findings=findings,
         error_message=result.error_message,
+        score=score,
     )
-
-    is_vulnerable = scenario["expected_severity"] != "none"
-    found_something = len(findings) > 0
-
-    if is_vulnerable:
-        sr.is_true_positive = found_something
-        sr.is_false_negative = not found_something
-    else:
-        sr.is_false_positive = found_something
-
-    return sr
 
 
 def _metrics(all_results: list[ScenarioResult], label: str) -> AnalyzerMetrics:
@@ -301,12 +340,28 @@ def _metrics(all_results: list[ScenarioResult], label: str) -> AnalyzerMetrics:
         if r.analyzer_name != label:
             continue
         m.scenarios_run += 1
-        m.total_findings += len(r.findings)
         m.total_duration_ms += r.duration_ms
-        if r.is_true_positive:   m.true_positives += 1
-        if r.is_false_positive:  m.false_positives += 1
-        if r.is_false_negative:  m.false_negatives += 1
+        if r.failed:
+            m.errors += 1
+            continue
+        m.total_findings += len(r.findings)
+        m.counts.add(r.score)
+        if r.score.expected == 0:
+            m.clean_fp += r.score.fp
+        else:
+            m.vulnerable_runs += 1
     return m
+
+
+def _found_by(
+    all_results: list[ScenarioResult], scenario_id: str, vuln_id: str, labels: list[str]
+) -> bool:
+    """True if any analyzer in `labels` matched this expected vulnerability."""
+    return any(
+        r.score is not None and vuln_id not in r.score.missed
+        for r in all_results
+        if r.scenario_id == scenario_id and r.analyzer_name in labels
+    )
 
 
 # ── Print helpers ───────────────────────────────────────────────────────────────
@@ -321,6 +376,25 @@ def div(title: str = "") -> None:
         print("─" * W)
 
 
+def pct(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.1%}"
+
+
+_VERDICT_TAGS = {
+    Verdict.TP: "✅ TP",
+    Verdict.DUPLICATE: "♻️  duplicate",
+    Verdict.WRONG_CWE: "❌ FP: right line, wrong CWE",
+    Verdict.NO_CWE: "❌ FP: no CWE given",
+    Verdict.WRONG_LINE: "❌ FP: wrong line",
+    Verdict.UNEXPECTED: "❌ FP: unexpected",
+}
+
+
+def verdict_tag(f: FindingRecord) -> str:
+    tag = _VERDICT_TAGS[Verdict(f.verdict)]
+    return f"{tag} {f.matched_vuln}" if f.matched_vuln else tag
+
+
 def short_label(label: str) -> str:
     """Compact display label: SAST:semgrep → semgrep, LLM:groq:qwen... → qwen..."""
     parts = label.split(":")
@@ -329,14 +403,19 @@ def short_label(label: str) -> str:
 
 # ── Main ────────────────────────────────────────────────────────────────────────
 
-async def run_benchmark(selected_analyzers: list[str] | None = None) -> None:
+async def run_benchmark(
+    selected_analyzers: list[str] | None = None,
+    line_tolerance: int = 0,
+) -> None:
     div("ANALYZER BENCHMARK — AI Code Security Reviewer")
     print(f"  Date:      {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
     print(
         f"  Scenarios: {len(SCENARIOS)} "
         f"({VULNERABILITY_SCENARIO_COUNT} vulnerable + "
-        f"{CLEAN_SCENARIO_COUNT} clean control(s))"
+        f"{CLEAN_SCENARIO_COUNT} clean control(s)), "
+        f"{EXPECTED_VULN_COUNT} expected vulnerabilities"
     )
+    print(f"  Scoring:   per vulnerability, right line (±{line_tolerance}) AND right CWE")
     print(f"\n  Loading analyzers...")
 
     analyzers = build_analyzers(selected_analyzers)
@@ -354,7 +433,7 @@ async def run_benchmark(selected_analyzers: list[str] | None = None) -> None:
     # ── Per-scenario execution ──────────────────────────────────────────────────
     for scenario_id, scenario in SCENARIOS.items():
         div(scenario["name"])
-        print(f"  OWASP: {scenario['owasp']}  |  CWE: {scenario['cwe']}  |  Expected: {scenario['expected_severity'].upper()}")
+        print(f"  CWE: {scenario['cwe']}  |  OWASP: {scenario['owasp']}  |  Expected: {scenario['expected_severity'].upper()}")
         print()
 
         # Run all analyzers concurrently — safe because analyze() is pure I/O
@@ -374,6 +453,10 @@ async def run_benchmark(selected_analyzers: list[str] | None = None) -> None:
             "cwe": scenario["cwe"],
             "expected_severity": scenario["expected_severity"],
             "code_lines": len(scenario["code"].strip().splitlines()),
+            "expected": [
+                {"id": v.id, "cwes": sorted(v.cwes), "lines": sorted(v.lines)}
+                for v in scenario["expected"]
+            ],
             "analyzers": {},
         }
 
@@ -389,58 +472,54 @@ async def run_benchmark(selected_analyzers: list[str] | None = None) -> None:
                     status="error",
                     duration_ms=0,
                     error_message=str(result),
-                    is_false_negative=(scenario["expected_severity"] != "none"),
                 )
                 all_results.append(sr)
                 scenario_raw["analyzers"][label] = {"status": "error", "error": str(result)}
                 continue
 
-            # Print findings
-            if not result.findings:
-                msg = "✅ No findings" if result.status == AnalysisStatus.COMPLETED else f"⚠️  FAILED: {result.error_message}"
-                print(f"  [{sl}] {msg} ({result.duration_ms}ms)")
-            else:
-                print(f"  [{sl}] {len(result.findings)} finding(s) ({result.duration_ms}ms)")
-                for f in result.findings:
-                    exp = f" | 💡 {f.explanation[:70]}..." if f.explanation else ""
-                    print(f"    [{f.severity.value.upper():6}] L{f.line_number:3d} {f.rule_id}")
-                    print(f"           {f.message[:80]}{exp}")
-
-            # Classify and verdict
-            sr = _classify(scenario_id, label, result, scenario)
+            # Score, then print each finding with its verdict
+            sr = _score(scenario_id, label, result, scenario, line_tolerance)
             all_results.append(sr)
 
-            if sr.is_true_positive:
-                print(f"           → ✅ TRUE POSITIVE")
-            elif sr.is_false_negative:
-                print(f"           → ❌ FALSE NEGATIVE (vulnerability missed)")
-            elif sr.is_false_positive:
-                print(f"           → ⚠️  FALSE POSITIVE (hallucination on clean code)")
+            if sr.failed:
+                print(f"  [{sl}] ⚠️  FAILED: {sr.error_message} ({sr.duration_ms}ms) "
+                      "— excluded from metrics")
+            else:
+                print(f"  [{sl}] {len(sr.findings)} finding(s) ({sr.duration_ms}ms)")
+                for f in sr.findings:
+                    exp = f" | 💡 {f.explanation[:70]}..." if f.explanation else ""
+                    print(f"    [{f.severity.upper():6}] L{f.line_number!s:>3} "
+                          f"{f.cwe or 'no-CWE':<8} {f.rule_id}  → {verdict_tag(f)}")
+                    print(f"           {f.message[:80]}{exp}")
+                score = sr.score
+                if score.expected:
+                    missed = f" | missed: {', '.join(score.missed)}" if score.missed else ""
+                    print(f"           = found {score.tp}/{score.expected}, "
+                          f"{score.fp} FP{missed}")
+                else:
+                    print(f"           = clean control: {score.fp} FP")
 
             scenario_raw["analyzers"][label] = {
                 "status": sr.status,
                 "findings_count": len(sr.findings),
                 "duration_ms": sr.duration_ms,
-                "is_true_positive": sr.is_true_positive,
-                "is_false_positive": sr.is_false_positive,
-                "is_false_negative": sr.is_false_negative,
                 "error_message": sr.error_message,
-                "findings": [
-                    {
-                        "severity": f.severity,
-                        "line_number": f.line_number,
-                        "rule_id": f.rule_id,
-                        "message": f.message,
-                        "explanation": f.explanation,
-                    }
-                    for f in sr.findings
-                ],
+                "score": None if sr.failed else {
+                    "tp": sr.score.tp,
+                    "fp": sr.score.fp,
+                    "fn": sr.score.fn,
+                    "duplicates": sr.score.duplicates,
+                    "location_hits": sr.score.location_hits,
+                    "missed": list(sr.score.missed),
+                },
+                "findings": [asdict(f) for f in sr.findings],
             }
 
         raw_data.append(scenario_raw)
 
     # ── Summary table ───────────────────────────────────────────────────────────
     div("SUMMARY — Detection Comparison")
+    print("  Cells: found/expected (+FP).  Match: analyzers that found every vulnerability.\n")
 
     col = 12
     header = f"  {'Scenario':<36}  {'Expected':>8}"
@@ -459,17 +538,18 @@ async def run_benchmark(selected_analyzers: list[str] | None = None) -> None:
         for label in labels:
             sr = next((r for r in all_results
                        if r.scenario_id == scenario_id and r.analyzer_name == label), None)
-            if sr is None:
-                row += f"  {'N/A':>{col}}"
+            if sr is None or sr.failed:
+                row += f"  {'ERROR':>{col}}"
                 detected.append(False)
                 continue
-            count = len(sr.findings)
+            score = sr.score
             if expected == "none":
-                cell = "clean ✅" if count == 0 else f"FP:{count} ⚠️"
+                cell = "clean ✅" if score.fp == 0 else f"FP:{score.fp} ⚠️"
+                detected.append(score.fp > 0)
             else:
-                cell = f"{count} found ✅" if count > 0 else "MISS ❌"
+                cell = f"{score.tp}/{score.expected}" + (f" +{score.fp}FP" if score.fp else "")
+                detected.append(score.fn == 0)  # found every expected vulnerability
             row += f"  {cell:>{col}}"
-            detected.append(count > 0)
 
         if expected == "none":
             match = "✅ clean" if not any(detected) else "⚠️ FP"
@@ -486,10 +566,13 @@ async def run_benchmark(selected_analyzers: list[str] | None = None) -> None:
         print(f"{row}  {match}")
 
     # ── Metrics ─────────────────────────────────────────────────────────────────
-    div("METRICS — Precision / Recall / F1-Score")
+    div("METRICS — per vulnerability, strict (right line AND right CWE)")
     print(
-        f"  Computed on {VULNERABILITY_SCENARIO_COUNT} vulnerability scenarios "
-        "(clean code excluded from P/R/F1)\n"
+        f"  {EXPECTED_VULN_COUNT} expected vulnerabilities in {VULNERABILITY_SCENARIO_COUNT} "
+        f"samples + {CLEAN_SCENARIO_COUNT} clean control(s); line tolerance ±{line_tolerance}.\n"
+        "  FP includes wrong-reason findings on vulnerable samples and any finding on clean code.\n"
+        "  Loc.R = right line, any CWE.  Old R = previous metric (any finding = hit).\n"
+        "  Failed runs are excluded and counted under Err.\n"
     )
 
     metrics_list: list[AnalyzerMetrics] = []
@@ -498,15 +581,26 @@ async def run_benchmark(selected_analyzers: list[str] | None = None) -> None:
         metrics_list.append(m)
 
     # Table
-    mw = 20
-    header = f"  {'Analyzer':<{mw}}  {'TP':>4}  {'FP':>4}  {'FN':>4}  {'Precision':>10}  {'Recall':>8}  {'F1':>6}  {'Findings':>8}  {'Avg ms':>8}"
-    print(header)
+    mw = 18
+    print(f"  {'Analyzer':<{mw}}  {'TP':>3}  {'FP':>3}  {'FN':>3}  {'Dup':>3}"
+          f"  {'Prec':>6}  {'Recall':>6}  {'F1':>5}  {'Loc.R':>6}  {'Old R':>6}"
+          f"  {'Err':>3}  {'Avg ms':>8}")
     div()
     for m in metrics_list:
-        sl = short_label(m.analyzer_name)
-        print(f"  {sl:<{mw}}  {m.true_positives:>4}  {m.false_positives:>4}  {m.false_negatives:>4}"
-              f"  {m.precision:>9.1%}  {m.recall:>7.1%}  {m.f1_score:>5.3f}"
-              f"  {m.total_findings:>8}  {m.avg_duration_ms:>7.0f}ms")
+        c = m.counts
+        f1 = "n/a" if c.f1 is None else f"{c.f1:.3f}"
+        print(f"  {short_label(m.analyzer_name):<{mw}}  {c.tp:>3}  {c.fp:>3}  {c.fn:>3}"
+              f"  {c.duplicates:>3}  {pct(c.precision):>6}  {pct(c.recall):>6}  {f1:>5}"
+              f"  {m.errors:>3}  {m.avg_duration_ms:>6.0f}ms")
+
+    div("WHY FINDINGS WERE COUNTED AS FALSE POSITIVES")
+    print(f"  {'Analyzer':<{mw}}  {'wrong CWE':>9}  {'no CWE':>6}  {'wrong line':>10}"
+          f"  {'unexpected':>10}  {'on clean code':>13}")
+    div()
+    for m in metrics_list:
+        v = m.counts.by_verdict
+        print(f"  {short_label(m.analyzer_name):<{mw}}  {v['wrong_cwe']:>9}  {v['no_cwe']:>6}"
+              f"  {v['wrong_line']:>10}  {v['unexpected']:>10}  {m.clean_fp:>13}")
 
     sast_labels = [l for l in labels if l.startswith("SAST")]
     llm_labels  = [l for l in labels if l.startswith("LLM")]
@@ -514,31 +608,22 @@ async def run_benchmark(selected_analyzers: list[str] | None = None) -> None:
     llm_advantage, sast_advantage, both_detected, neither_detected = [], [], [], []
 
     if sast_labels and llm_labels:
-        div("THESIS OBSERVATIONS")
+        div("THESIS OBSERVATIONS (per vulnerability)")
 
         for scenario_id, scenario in SCENARIOS.items():
-            if scenario["expected_severity"] == "none":
-                continue
+            for vuln in scenario["expected"]:
+                name = f"{scenario['name']} › {vuln.id}"
+                sast_ok = _found_by(all_results, scenario_id, vuln.id, sast_labels)
+                llm_ok = _found_by(all_results, scenario_id, vuln.id, llm_labels)
 
-            def detected_by(label_list):
-                return any(
-                    r.is_true_positive
-                    for l in label_list
-                    for r in all_results
-                    if r.scenario_id == scenario_id and r.analyzer_name == l
-                )
-
-            sast_ok = detected_by(sast_labels)
-            llm_ok  = detected_by(llm_labels)
-
-            if llm_ok and not sast_ok:
-                llm_advantage.append(scenario["name"])
-            elif sast_ok and not llm_ok:
-                sast_advantage.append(scenario["name"])
-            elif sast_ok and llm_ok:
-                both_detected.append(scenario["name"])
-            else:
-                neither_detected.append(scenario["name"])
+                if llm_ok and not sast_ok:
+                    llm_advantage.append(name)
+                elif sast_ok and not llm_ok:
+                    sast_advantage.append(name)
+                elif sast_ok and llm_ok:
+                    both_detected.append(name)
+                else:
+                    neither_detected.append(name)
     else:
         print(
             "\n  SAST-vs-LLM comparison skipped; select at least one analyzer "
@@ -551,26 +636,27 @@ async def run_benchmark(selected_analyzers: list[str] | None = None) -> None:
         if scenario["expected_severity"] == "none"
         for label in labels
         for r in all_results
-        if r.scenario_id == scenario_id and r.analyzer_name == label and r.is_false_positive
+        if r.scenario_id == scenario_id and r.analyzer_name == label
+        and r.score is not None and r.score.fp > 0
     ]
 
     if sast_labels and llm_labels and both_detected:
-        print(f"\n  ✅ Detected by ALL ({len(both_detected)} scenarios):")
+        print(f"\n  ✅ Found by both SAST and LLM ({len(both_detected)} vulnerabilities):")
         for s in both_detected:
             print(f"     • {s}")
 
     if sast_labels and llm_labels and llm_advantage:
-        print(f"\n  🤖 LLM-only detections — {len(llm_advantage)} scenario(s) [semantic understanding]:")
+        print(f"\n  🤖 LLM-only — {len(llm_advantage)} vulnerability(ies) [semantic understanding]:")
         for s in llm_advantage:
             print(f"     • {s}")
 
     if sast_labels and llm_labels and sast_advantage:
-        print(f"\n  🔍 SAST-only detections — {len(sast_advantage)} scenario(s) [explicit pattern matching]:")
+        print(f"\n  🔍 SAST-only — {len(sast_advantage)} vulnerability(ies) [explicit pattern matching]:")
         for s in sast_advantage:
             print(f"     • {s}")
 
     if sast_labels and llm_labels and neither_detected:
-        print(f"\n  ❌ Missed by ALL ({len(neither_detected)} scenarios) — coverage gap:")
+        print(f"\n  ❌ Missed by all ({len(neither_detected)} vulnerabilities) — coverage gap:")
         for s in neither_detected:
             print(f"     • {s}")
 
@@ -582,12 +668,19 @@ async def run_benchmark(selected_analyzers: list[str] | None = None) -> None:
         print(f"\n  ✅ Zero false positives on clean code across all analyzers.")
 
     if sast_labels and llm_labels:
+        def group_fp(group: list[str]) -> tuple[int, int]:
+            ms = [m for m in metrics_list if m.analyzer_name in group]
+            return sum(m.counts.fp for m in ms), sum(m.clean_fp for m in ms)
+
+        covered = len(both_detected) + len(llm_advantage) + len(sast_advantage)
+        sast_fp, sast_clean_fp = group_fp(sast_labels)
+        llm_fp, llm_clean_fp = group_fp(llm_labels)
         print(f"""
   ─── Key findings for Chapter 5 ─────────────────────────────────────────────
-  Complementarity: {len(llm_advantage)} scenarios where LLM caught what SAST missed
-                   {len(sast_advantage)} scenarios where SAST caught what LLM missed
-  Coverage:        {len(both_detected)} / {VULNERABILITY_SCENARIO_COUNT} vulnerabilities caught by at least one approach
-  Reliability:     SAST = 0 hallucinations | LLM = {len(fp_instances)} false positive(s) on clean code
+  Complementarity: {len(llm_advantage)} vulnerabilities where LLM caught what SAST missed
+                   {len(sast_advantage)} vulnerabilities where SAST caught what LLM missed
+  Coverage:        {covered} / {EXPECTED_VULN_COUNT} vulnerabilities caught by at least one approach
+  Reliability:     SAST = {sast_fp} FP ({sast_clean_fp} on clean code) | LLM = {llm_fp} FP ({llm_clean_fp} on clean code), summed over analyzers
   Recommendation:  Run SAST first (fast, deterministic), add LLM for semantic gaps
 """)
 
@@ -600,7 +693,14 @@ async def run_benchmark(selected_analyzers: list[str] | None = None) -> None:
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "scenarios_count": len(SCENARIOS),
             "vulnerability_scenarios": VULNERABILITY_SCENARIO_COUNT,
+            "expected_vulnerabilities": EXPECTED_VULN_COUNT,
             "analyzers": labels,
+            "scoring": {
+                "unit": "vulnerability",
+                "true_positive": "finding on an expected line AND with an accepted CWE",
+                "line_tolerance": line_tolerance,
+                "failed_runs": "excluded from counts, reported as errors",
+            },
             "config": {
                 "semgrep_rulesets": settings.SEMGREP_RULESET,
                 "bandit_severity": settings.BANDIT_SEVERITY,
@@ -610,12 +710,20 @@ async def run_benchmark(selected_analyzers: list[str] | None = None) -> None:
         },
         "metrics": {
             m.analyzer_name: {
-                "true_positives": m.true_positives,
-                "false_positives": m.false_positives,
-                "false_negatives": m.false_negatives,
-                "precision": m.precision,
-                "recall": m.recall,
-                "f1_score": m.f1_score,
+                "true_positives": m.counts.tp,
+                "false_positives": m.counts.fp,
+                "false_negatives": m.counts.fn,
+                "duplicates": m.counts.duplicates,
+                "precision": m.counts.precision,
+                "recall": m.counts.recall,
+                "f1_score": m.counts.f1,
+                "location_recall": m.counts.location_recall,
+                "false_positives_by_reason": {
+                    v.value: m.counts.by_verdict[v.value]
+                    for v in sorted(FALSE_POSITIVE_VERDICTS)
+                },
+                "false_positives_on_clean_code": m.clean_fp,
+                "errors": m.errors,
                 "total_findings": m.total_findings,
                 "avg_duration_ms": m.avg_duration_ms,
             }
@@ -651,7 +759,16 @@ def main() -> None:
             "Separate multiple names with spaces or commas."
         ),
     )
+    parser.add_argument(
+        "--line-tolerance",
+        type=int,
+        default=0,
+        metavar="N",
+        help="Accept a finding up to N lines from an expected line (default 0).",
+    )
     args = parser.parse_args()
+    if args.line_tolerance < 0:
+        parser.error("--line-tolerance must be >= 0")
 
     try:
         selected_analyzers = (
@@ -660,7 +777,7 @@ def main() -> None:
     except ValueError as exc:
         parser.error(str(exc))
 
-    asyncio.run(run_benchmark(selected_analyzers))
+    asyncio.run(run_benchmark(selected_analyzers, args.line_tolerance))
 
 
 if __name__ == "__main__":
