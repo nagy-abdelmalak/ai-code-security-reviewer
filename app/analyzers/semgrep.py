@@ -1,6 +1,7 @@
 import json
 import time
 
+from app.analyzers.cwe import normalize_cwe
 from app.analyzers.port import AnalysisResult, AnalyzerFinding, AnalysisStatus
 from app.core.config import settings
 from app.core.logging import get_logger
@@ -124,6 +125,7 @@ class SemgrepAnalyzer:
                 rule_id=check_id.rsplit(".", 1)[-1] if "." in check_id else check_id,
                 message=result.get("extra", {}).get("message", "No description"),
                 explanation=". ".join(explanation_parts) or None,
+                cwe=normalize_cwe(cwe),
             ))
 
         return findings

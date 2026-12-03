@@ -11,6 +11,7 @@ class AnalyzerFinding:
     rule_id: str
     message: str
     explanation: str | None = None
+    cwe: str | None = None  # canonical "CWE-<n>" (see app/analyzers/cwe.py)
 
 @dataclass
 class AnalysisResult:

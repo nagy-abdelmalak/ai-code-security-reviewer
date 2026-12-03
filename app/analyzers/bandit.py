@@ -1,6 +1,7 @@
 import json
 import time
 
+from app.analyzers.cwe import normalize_cwe
 from app.analyzers.port import AnalysisResult, AnalyzerFinding, AnalysisStatus
 from app.core.config import settings
 from app.core.logging import get_logger
@@ -117,6 +118,7 @@ class BanditAnalyzer:
                 rule_id=result.get("test_name", "bandit-finding"),
                 message=result.get("issue_text", "No description"),
                 explanation=explanation,
+                cwe=normalize_cwe((result.get("issue_cwe") or {}).get("id")),
             ))
 
         return findings

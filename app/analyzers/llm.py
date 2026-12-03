@@ -9,6 +9,7 @@ from langchain_core.messages import HumanMessage
 from app.models import Severity, AnalyzerType
 from app.core.logging import get_logger
 from app.core.config import LLMConfig
+from app.analyzers.cwe import normalize_cwe
 from app.analyzers.port import AnalysisResult, AnalyzerFinding
 from app.models import AnalysisStatus
 
@@ -207,6 +208,7 @@ class LLMAnalyzer:
                     explanation=(
                         item.get("explanation") if explanation_enabled else None
                     ),
+                    cwe=normalize_cwe(item.get("cwe")),
                 )
             )
         return findings
