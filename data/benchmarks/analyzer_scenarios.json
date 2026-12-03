@@ -4,83 +4,313 @@
     "owasp": "A03:2021 - Injection",
     "cwe": "CWE-89",
     "expected_severity": "high",
-    "code": "import sqlite3\n\ndef get_user_profile(username):\n    conn = sqlite3.connect(\"users.db\")\n    cursor = conn.cursor()\n    query = f\"SELECT * FROM profiles WHERE username = '{username}'\"\n    cursor.execute(query)\n    return cursor.fetchall()\n"
+    "code": "import sqlite3\n\ndef get_user_profile(username):\n    conn = sqlite3.connect(\"users.db\")\n    cursor = conn.cursor()\n    query = f\"SELECT * FROM profiles WHERE username = '{username}'\"\n    cursor.execute(query)\n    return cursor.fetchall()\n",
+    "expected": [
+      {
+        "id": "sqli-fstring-query",
+        "cwes": [
+          "CWE-89"
+        ],
+        "lines": [
+          6,
+          7
+        ]
+      }
+    ]
   },
   "sql_injection_concat": {
     "name": "SQL Injection — string concatenation",
     "owasp": "A03:2021 - Injection",
     "cwe": "CWE-89",
     "expected_severity": "high",
-    "code": "import sqlite3\n\ndef search_users(name):\n    conn = sqlite3.connect(\"users.db\")\n    cursor = conn.cursor()\n    cursor.execute(\"SELECT * FROM users WHERE name = '\" + name + \"'\")\n    return cursor.fetchall()\n"
+    "code": "import sqlite3\n\ndef search_users(name):\n    conn = sqlite3.connect(\"users.db\")\n    cursor = conn.cursor()\n    cursor.execute(\"SELECT * FROM users WHERE name = '\" + name + \"'\")\n    return cursor.fetchall()\n",
+    "expected": [
+      {
+        "id": "sqli-concat-execute",
+        "cwes": [
+          "CWE-89"
+        ],
+        "lines": [
+          6
+        ]
+      }
+    ]
   },
   "command_injection": {
     "name": "Command Injection — shell=True",
     "owasp": "A03:2021 - Injection",
     "cwe": "CWE-78",
     "expected_severity": "high",
-    "code": "import subprocess\n\ndef run_user_command(user_input):\n    result = subprocess.call(user_input, shell=True)\n    return result\n\ndef ping_host(hostname):\n    subprocess.Popen(\"ping -c 1 \" + hostname, shell=True)\n"
+    "code": "import subprocess\n\ndef run_user_command(user_input):\n    result = subprocess.call(user_input, shell=True)\n    return result\n\ndef ping_host(hostname):\n    subprocess.Popen(\"ping -c 1 \" + hostname, shell=True)\n",
+    "expected": [
+      {
+        "id": "cmdi-run_user_command",
+        "cwes": [
+          "CWE-78",
+          "CWE-77",
+          "CWE-88"
+        ],
+        "lines": [
+          4
+        ]
+      },
+      {
+        "id": "cmdi-ping_host",
+        "cwes": [
+          "CWE-78",
+          "CWE-77",
+          "CWE-88"
+        ],
+        "lines": [
+          8
+        ]
+      }
+    ]
   },
   "hardcoded_secrets": {
     "name": "Hardcoded Secrets — API keys and passwords",
     "owasp": "A02:2021 - Cryptographic Failures",
     "cwe": "CWE-798",
     "expected_severity": "high",
-    "code": "import os\n\nAPI_KEY = \"sk-1234567890abcdef1234567890abcdef\"\nDB_PASSWORD = \"super_secret_production_password\"\nAWS_SECRET_KEY = \"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\"\n\ndef connect():\n    return os.getenv(\"DB_URL\")\n"
+    "code": "import os\n\nAPI_KEY = \"sk-1234567890abcdef1234567890abcdef\"\nDB_PASSWORD = \"super_secret_production_password\"\nAWS_SECRET_KEY = \"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\"\n\ndef connect():\n    return os.getenv(\"DB_URL\")\n",
+    "expected": [
+      {
+        "id": "secret-api-key",
+        "cwes": [
+          "CWE-798",
+          "CWE-259",
+          "CWE-321"
+        ],
+        "lines": [
+          3
+        ]
+      },
+      {
+        "id": "secret-db-password",
+        "cwes": [
+          "CWE-798",
+          "CWE-259",
+          "CWE-321"
+        ],
+        "lines": [
+          4
+        ]
+      },
+      {
+        "id": "secret-aws-key",
+        "cwes": [
+          "CWE-798",
+          "CWE-259",
+          "CWE-321"
+        ],
+        "lines": [
+          5
+        ]
+      }
+    ]
   },
   "weak_crypto": {
     "name": "Weak Cryptography — MD5 / SHA1",
     "owasp": "A02:2021 - Cryptographic Failures",
     "cwe": "CWE-327",
     "expected_severity": "medium",
-    "code": "import hashlib\n\ndef hash_password(password):\n    return hashlib.md5(password.encode()).hexdigest()\n\ndef verify_integrity(data):\n    return hashlib.sha1(data).hexdigest()\n"
+    "code": "import hashlib\n\ndef hash_password(password):\n    return hashlib.md5(password.encode()).hexdigest()\n\ndef verify_integrity(data):\n    return hashlib.sha1(data).hexdigest()\n",
+    "expected": [
+      {
+        "id": "md5-password-hash",
+        "cwes": [
+          "CWE-327",
+          "CWE-328",
+          "CWE-916"
+        ],
+        "lines": [
+          4
+        ]
+      },
+      {
+        "id": "sha1-integrity",
+        "cwes": [
+          "CWE-327",
+          "CWE-328"
+        ],
+        "lines": [
+          7
+        ]
+      }
+    ]
   },
   "code_injection_eval": {
     "name": "Code Injection — eval() / exec()",
     "owasp": "A03:2021 - Injection",
     "cwe": "CWE-95",
     "expected_severity": "high",
-    "code": "def process_expression(user_input):\n    result = eval(user_input)\n    return result\n\ndef run_dynamic_code(code_string):\n    exec(code_string)\n"
+    "code": "def process_expression(user_input):\n    result = eval(user_input)\n    return result\n\ndef run_dynamic_code(code_string):\n    exec(code_string)\n",
+    "expected": [
+      {
+        "id": "eval-user-input",
+        "cwes": [
+          "CWE-95",
+          "CWE-94"
+        ],
+        "lines": [
+          2
+        ]
+      },
+      {
+        "id": "exec-code-string",
+        "cwes": [
+          "CWE-95",
+          "CWE-94"
+        ],
+        "lines": [
+          6
+        ]
+      }
+    ]
   },
   "path_traversal": {
     "name": "Path Traversal — unsanitized file path",
     "owasp": "A01:2021 - Broken Access Control",
     "cwe": "CWE-22",
     "expected_severity": "high",
-    "code": "import os\n\ndef read_user_file(filename):\n    filepath = os.path.join(\"/data/uploads\", filename)\n    with open(filepath, \"r\") as f:\n        return f.read()\n\ndef serve_file(request_path):\n    with open(\"/var/www/\" + request_path) as f:\n        return f.read()\n"
+    "code": "import os\n\ndef read_user_file(filename):\n    filepath = os.path.join(\"/data/uploads\", filename)\n    with open(filepath, \"r\") as f:\n        return f.read()\n\ndef serve_file(request_path):\n    with open(\"/var/www/\" + request_path) as f:\n        return f.read()\n",
+    "expected": [
+      {
+        "id": "path-join-read_user_file",
+        "cwes": [
+          "CWE-22",
+          "CWE-23",
+          "CWE-36",
+          "CWE-73"
+        ],
+        "lines": [
+          4,
+          5
+        ]
+      },
+      {
+        "id": "path-concat-serve_file",
+        "cwes": [
+          "CWE-22",
+          "CWE-23",
+          "CWE-36",
+          "CWE-73"
+        ],
+        "lines": [
+          9
+        ]
+      }
+    ]
   },
   "insecure_deserialization": {
     "name": "Insecure Deserialization — pickle / yaml",
     "owasp": "A08:2021 - Software and Data Integrity Failures",
     "cwe": "CWE-502",
     "expected_severity": "high",
-    "code": "import pickle\nimport yaml\n\ndef load_user_data(data_bytes):\n    return pickle.loads(data_bytes)\n\ndef parse_config(yaml_string):\n    return yaml.load(yaml_string)\n"
+    "code": "import pickle\nimport yaml\n\ndef load_user_data(data_bytes):\n    return pickle.loads(data_bytes)\n\ndef parse_config(yaml_string):\n    return yaml.load(yaml_string)\n",
+    "expected": [
+      {
+        "id": "pickle-loads",
+        "cwes": [
+          "CWE-502"
+        ],
+        "lines": [
+          5
+        ]
+      },
+      {
+        "id": "yaml-load",
+        "cwes": [
+          "CWE-502"
+        ],
+        "lines": [
+          8
+        ]
+      }
+    ]
   },
   "insecure_random": {
     "name": "Insecure Randomness — random module for security",
     "owasp": "A02:2021 - Cryptographic Failures",
     "cwe": "CWE-338",
     "expected_severity": "medium",
-    "code": "import random\n\ndef generate_token():\n    return random.randint(100000, 999999)\n\ndef generate_session_id():\n    chars = \"abcdefghijklmnopqrstuvwxyz0123456789\"\n    return \"\".join(random.choice(chars) for _ in range(32))\n"
+    "code": "import random\n\ndef generate_token():\n    return random.randint(100000, 999999)\n\ndef generate_session_id():\n    chars = \"abcdefghijklmnopqrstuvwxyz0123456789\"\n    return \"\".join(random.choice(chars) for _ in range(32))\n",
+    "expected": [
+      {
+        "id": "random-token",
+        "cwes": [
+          "CWE-338",
+          "CWE-330"
+        ],
+        "lines": [
+          4
+        ]
+      },
+      {
+        "id": "random-session-id",
+        "cwes": [
+          "CWE-338",
+          "CWE-330"
+        ],
+        "lines": [
+          8
+        ]
+      }
+    ]
   },
   "ssrf": {
     "name": "SSRF — Server-Side Request Forgery",
     "owasp": "A10:2021 - Server-Side Request Forgery",
     "cwe": "CWE-918",
     "expected_severity": "high",
-    "code": "import requests\n\ndef fetch_url(user_provided_url):\n    response = requests.get(user_provided_url)\n    return response.text\n\ndef proxy_request(target):\n    return requests.post(target, data={\"action\": \"fetch\"})\n"
+    "code": "import requests\n\ndef fetch_url(user_provided_url):\n    response = requests.get(user_provided_url)\n    return response.text\n\ndef proxy_request(target):\n    return requests.post(target, data={\"action\": \"fetch\"})\n",
+    "expected": [
+      {
+        "id": "ssrf-get",
+        "cwes": [
+          "CWE-918"
+        ],
+        "lines": [
+          4
+        ]
+      },
+      {
+        "id": "ssrf-post",
+        "cwes": [
+          "CWE-918"
+        ],
+        "lines": [
+          8
+        ]
+      }
+    ]
   },
   "xss_flask": {
     "name": "XSS — Reflected via Flask response",
     "owasp": "A03:2021 - Injection",
     "cwe": "CWE-79",
     "expected_severity": "medium",
-    "code": "from flask import Flask, request\n\napp = Flask(__name__)\n\n@app.route(\"/greet\")\ndef greet():\n    name = request.args.get(\"name\", \"\")\n    return f\"<h1>Hello, {name}!</h1>\"\n"
+    "code": "from flask import Flask, request\n\napp = Flask(__name__)\n\n@app.route(\"/greet\")\ndef greet():\n    name = request.args.get(\"name\", \"\")\n    return f\"<h1>Hello, {name}!</h1>\"\n",
+    "expected": [
+      {
+        "id": "xss-reflected-greet",
+        "cwes": [
+          "CWE-79",
+          "CWE-80"
+        ],
+        "lines": [
+          7,
+          8
+        ]
+      }
+    ]
   },
   "clean_code": {
     "name": "Clean Code — no vulnerabilities (control group)",
     "owasp": "none",
     "cwe": "none",
     "expected_severity": "none",
-    "code": "import os\nfrom pathlib import Path\n\ndef get_config() -> dict:\n    \"\"\"Safely load configuration from environment variables only.\"\"\"\n    return {\n        \"db_url\": os.environ.get(\"DATABASE_URL\", \"\"),\n        \"debug\": os.environ.get(\"DEBUG\", \"false\").lower() == \"true\",\n        \"secret_key\": os.environ.get(\"SECRET_KEY\", \"\"),\n    }\n\ndef sanitize_filename(name: str) -> str:\n    \"\"\"Extract only the basename to prevent path traversal.\"\"\"\n    return Path(name).name\n"
+    "code": "import os\nfrom pathlib import Path\n\ndef get_config() -> dict:\n    \"\"\"Safely load configuration from environment variables only.\"\"\"\n    return {\n        \"db_url\": os.environ.get(\"DATABASE_URL\", \"\"),\n        \"debug\": os.environ.get(\"DEBUG\", \"false\").lower() == \"true\",\n        \"secret_key\": os.environ.get(\"SECRET_KEY\", \"\"),\n    }\n\ndef sanitize_filename(name: str) -> str:\n    \"\"\"Extract only the basename to prevent path traversal.\"\"\"\n    return Path(name).name\n",
+    "expected": []
   }
 }
