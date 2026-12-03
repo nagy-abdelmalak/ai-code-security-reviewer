@@ -1,4 +1,7 @@
-"""Benchmark scoring: right line AND right CWE, one-to-one (pure, no analyzers).
+"""Benchmark scoring: right line AND right CWE, one-to-one.
+
+Also covers the CWE that each analyzer reports, since that is what scoring
+matches on. No network, no Semgrep/Bandit runs, no LLM calls.
 
 Several cases are real findings from reports/benchmark_20261022_164330.json.
 """
@@ -8,6 +11,10 @@ from dataclasses import dataclass
 
 import pytest
 
+from app.analyzers.bandit import BanditAnalyzer
+from app.analyzers.cwe import normalize_cwe
+from app.analyzers.llm import LLMAnalyzer
+from app.analyzers.semgrep import SemgrepAnalyzer
 from scripts.benchmark_scoring import (
     Counts,
     ExpectedVuln,
@@ -155,3 +162,65 @@ def test_scenario_file_ground_truth_points_at_real_code(tmp_path):
     path.write_text(json.dumps(bad))
     with pytest.raises(ValueError, match="past the last line"):
         load_scenarios(path)
+
+
+# ── CWE: the vocabulary scoring matches on ──────────────────────────────────────
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("CWE-89", "CWE-89"),
+        ("cwe_89", "CWE-89"),
+        ("CWE 89: SQL Injection", "CWE-89"),
+        ("89", "CWE-89"),
+        (89, "CWE-89"),
+        (["CWE-327: Broken Crypto", "CWE-328"], "CWE-327"),
+        ("A03:2021 - Injection", None),  # an OWASP id is not a CWE
+        ("sql-injection", None),
+        ("", None),
+        (None, None),
+        (0, None),
+        (True, None),
+    ],
+)
+def test_normalize_cwe(raw, expected):
+    assert normalize_cwe(raw) == expected
+
+
+def test_semgrep_takes_cwe_from_metadata():
+    raw = json.dumps({"results": [{
+        "check_id": "python.lang.security.formatted-sql-query",
+        "start": {"line": 7},
+        "extra": {
+            "severity": "WARNING",
+            "message": "Detected possible formatted SQL query.",
+            "metadata": {"cwe": ["CWE-89: Improper Neutralization ..."]},
+        },
+    }]})
+    [finding] = SemgrepAnalyzer()._parse_output(raw)
+    assert finding.cwe == "CWE-89"
+
+
+def test_bandit_takes_cwe_from_issue_cwe_or_none():
+    raw = json.dumps({"results": [
+        {"test_name": "hardcoded_sql_expressions", "line_number": 6,
+         "issue_text": "Possible SQL injection vector.",
+         "issue_cwe": {"id": 89, "link": "https://cwe.mitre.org/data/definitions/89.html"}},
+        {"test_name": "no_cwe", "line_number": 1, "issue_text": "x"},
+    ]})
+    with_cwe, without_cwe = BanditAnalyzer()._parse_output(raw)
+    assert with_cwe.cwe == "CWE-89"
+    assert without_cwe.cwe is None
+
+
+def test_llm_parses_optional_cwe_key():
+    analyzer = LLMAnalyzer.__new__(LLMAnalyzer)  # skip __init__: no client needed to parse
+    raw = json.dumps([
+        {"severity": "high", "line_number": 6, "cwe": "CWE-89",
+         "rule_id": "sql-injection", "message": "m", "explanation": "e"},
+        {"severity": "low", "line_number": 2, "rule_id": "no-cwe-key",
+         "message": "m", "explanation": "e"},
+    ])
+    with_cwe, without_cwe = analyzer._parse_response(raw, explanation_enabled=True)
+    assert with_cwe.cwe == "CWE-89"
+    assert without_cwe.cwe is None
